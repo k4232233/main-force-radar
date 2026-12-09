@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#120d1b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>404 · 页面已失联 · 主力雷达</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="css/404.css">
+</head>
+<body>
+
+  <div class="ticker-bar num">
+    <span class="blink"></span>
+    ALERT 404 · SIGNAL LOST · 页面触发“强制平仓” · 主力雷达未能捕获该路径
+  </div>
+
+  <main class="wrap">
+    <section class="card-404">
+      <div class="visual">
+        <div class="img-frame" id="kurumiBox" title="点我冷静一下">
+          <img src="assets/404-kurumi.jpg" alt="404 页面失联">
+          <div class="img-overlay"></div>
+          <span class="badge-rec num">● REC · ERR 404</span>
+          <span class="badge-drop num">页面净值 -100.00%</span>
+        </div>
+        <div class="img-caption" id="caption">「不会吧……怎么连页面也找不到了？！」</div>
+      </div>
+
+      <div class="content">
+        <div class="code-404 num">404</div>
+        <h1 class="title">糟糕，这个页面已经“爆仓”失联了</h1>
+        <p class="desc">
+          主力雷达未能扫描到你访问的地址。可能是链接拼写有误、该页面已被主力撤单，或者暂时停牌退市。别慌，立刻止损返回盯盘首页！
+        </p>
+
+        <div class="path-box num">
+          <span>请求路径</span><strong id="reqPath">/404</strong>
+        </div>
+
+        <div class="actions">
+          <a class="btn primary" href="index.html">返回主力雷达首页</a>
+          <button class="btn" id="backBtn" type="button">返回上一页</button>
+        </div>
+
+        <div class="quick-links">
+          <div class="quick-label">或者直接跳转热门标的监控：</div>
+          <div class="quick-pills">
+            <a href="index.html#code=600519">贵州茅台 600519</a>
+            <a href="index.html#code=300750">宁德时代 300750</a>
+            <a href="index.html#code=300059">东方财富 300059</a>
+            <a href="index.html#code=002594">比亚迪 002594</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    主力雷达 · 分时大单监控 · HTTP 404 Not Found
+  </footer>
+
+  <script>
+    (function () {
+      var p = document.getElementById('reqPath');
+      if (p) {
+        var path = (location.pathname || '/') + (location.search || '') + (location.hash || '');
+        p.textContent = path;
+      }
+
+      var backBtn = document.getElementById('backBtn');
+      if (backBtn) {
+        backBtn.onclick = function () {
+          if (history.length > 1) history.back();
+          else location.href = 'index.html';
+        };
+      }
+
+      var lines = [
+        '「不会吧……怎么连页面也找不到了？！」',
+        '「止损！快止损！马上点按钮回首页！」',
+        '「难道主力把这条路由也砸穿了吗……」',
+        '「冷静，深呼吸，先回主力雷达看看大单吧。」'
+      ];
+      var idx = 0;
+      var box = document.getElementById('kurumiBox');
+      var cap = document.getElementById('caption');
+      if (box && cap) {
+        box.onclick = function () {
+          idx = (idx + 1) % lines.length;
+          cap.textContent = lines[idx];
+          box.className = 'img-frame';
+          void box.offsetWidth;
+          box.className = 'img-frame shake';
+        };
+      }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#120d1b">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>主力雷达 · 分时大单监控</title>
+  <link rel="icon" type="image/svg+xml" href="assets/favicon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div class="page">
+
+  <!-- 顶部导航栏 -->
+  <header>
+    <div class="brand">
+      <div class="brand-icon" title="久留美 · 主力雷达">
+        <img src="assets/logo.svg" alt="主力雷达 Logo">
+      </div>
+      <div class="t">
+        <h1>主力雷达 · 分时大单监控<span class="tag-k">KURUMI</span></h1>
+        <div class="sub">红球 B＝主力买 · 绿球 S＝主力卖 · 球径 ∝ 大单金额</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <div class="statusbar">
+        <span><span class="dot" id="dot"></span> <span id="status">连接中…</span></span>
+        <span id="tradedate"></span>
+        <span class="num" id="updtime"></span>
+      </div>
+      <div class="ctrl">
+        <span class="searchwrap">
+          <input id="q" placeholder="输入代码/名称切换，如 600519" autocomplete="off">
+          <span class="sug" id="sug"></span>
+        </span>
+        <select id="iv" title="刷新间隔">
+          <option value="5000">5秒</option>
+          <option value="10000" selected>10秒</option>
+          <option value="15000">15秒</option>
+          <option value="30000">30秒</option>
+        </select>
+        <button id="pause">暂停</button>
+        <button id="refresh" class="primary">刷新</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <!-- 股票名称 + 实时行情概览栏 -->
+  <section class="stock-hero">
+    <div class="stock-id">
+      <div class="stock-title-group">
+        <span class="stock-name" id="stockName">贵州茅台</span>
+        <span class="stock-code num" id="stockCode">SH 600519</span>
+        <span class="stock-timetag" id="stockTimeTag">实时</span>
+      </div>
+      <div class="stock-quote">
+        <span class="stock-price num flat" id="stockPrice">--</span>
+        <span class="stock-chg num flat" id="stockChg">-- (--)</span>
+      </div>
+    </div>
+    <div class="stock-kpis">
+      <div class="kpi-pill">
+        <div class="k">大单买入 (B)</div>
+        <div class="v num up" id="kpiBuy">--</div>
+      </div>
+      <div class="kpi-pill">
+        <div class="k">大单卖出 (S)</div>
+        <div class="v num down" id="kpiSell">--</div>
+      </div>
+      <div class="kpi-pill">
+        <div class="k">大单净流入</div>
+        <div class="v num flat" id="kpiNet">--</div>
+      </div>
+      <div class="kpi-pill">
+        <div class="k">大单占比</div>
+        <div class="v num" id="kpiRatio">--</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 主体双栏：左侧分时主力图 + 右侧大单实时明细 -->
+  <div class="main-grid">
+    <div class="chart-col">
+      <div class="card chartwrap">
+        <div class="legend">
+          <div class="legend-items">
+            <span><i style="background:#c084fc"></i>分时价</span>
+            <span><i style="background:#fbbf24"></i>均价</span>
+            <span><i style="background:#a99bc2"></i>昨收</span>
+            <span><span class="bl" style="background:#ff4d7d"></span>B 买方主导</span>
+            <span><span class="bl" style="background:#34e8b4"></span>S 卖方主导</span>
+            <span><span class="bl" style="background:linear-gradient(90deg,#ff4d7d,#34e8b4)"></span>量柱</span>
+          </div>
+          <span class="hint">9:15–9:25 集合竞价 · 点击红绿球查看该分钟明细</span>
+        </div>
+        <canvas id="chart"></canvas>
+        <div class="tip" id="tip"></div>
+        <div class="detail" id="detail"></div>
+      </div>
+    </div>
+
+    <div class="ticks-col">
+      <div class="card ticks-panel">
+        <div class="card-head">
+          <h2><span class="accent-dot"></span>今日大单明细</h2>
+          <span id="bigcount">加载中…</span>
+        </div>
+        <div class="ticks-subbar">
+          <span class="chips" id="chips"></span>
+        </div>
+        <div class="tlist">
+          <table class="ticks">
+            <colgroup>
+              <col style="width:23%">
+              <col style="width:22%">
+              <col style="width:17%">
+              <col style="width:24%">
+              <col style="width:14%">
+            </colgroup>
+            <thead>
+              <tr><th>时间</th><th>价格</th><th>手数</th><th>金额</th><th>方向</th></tr>
+            </thead>
+            <tbody id="tlist"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 下方全宽：AI 量化分析 -->
+  <div class="card panel-ai">
+    <div class="card-head">
+      <h2><span class="accent-dot"></span>AI 量化分析<span class="ai-badge" id="aiBadge">等待数据…</span></h2>
+      <button id="aiRecalc">重新分析</button>
+    </div>
+    <div class="ai-body">
+      <div class="ai-left">
+        <div class="gauge-wrap">
+          <canvas id="gauge" width="200" height="114"></canvas>
+          <div class="gauge-score"><span class="num" id="aiScore">--</span><i>/100</i></div>
+          <div class="gauge-level" id="aiLevel">等待行情数据…</div>
+          <div class="gauge-conf" id="aiConf">置信度：--</div>
+        </div>
+        <div class="ai-signals" id="aiSignals"></div>
+      </div>
+      <div class="ai-mid">
+        <div class="m-grid" id="aiMetrics"></div>
+      </div>
+      <div class="ai-right">
+        <div class="flow-card">
+          <div class="flow-head">累计大单净流入（万元）· 红=买方主导 / 绿=卖方主导</div>
+          <div class="flow-canvas-wrap">
+            <canvas id="flow" width="600" height="186"></canvas>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="rr-strip" id="aiRR"></div>
+    <div class="ai-bottom">
+      <div class="factor-box" id="aiFactors"></div>
+      <div class="ai-text" id="aiText"></div>
+    </div>
+    <div class="note">口径：单笔成交额 ≥ <span id="aiThr"></span> 记为“大单”，已纳入 9:15–9:25 集合竞价成交。五维量化评分＝基准 50 ＋ 主力资金(±18，贝叶斯收缩防小样本虚高) ＋ 全量订单流(±8) ＋ 动量与持续性(±10) ＋ 量价与日内分位(±9，按板块涨跌幅平滑归一) ＋ 背离/回撤修正(±5)；T+1 盈亏比融合近 30 日 K 线 ATR(14)/前高/均线结构与当日分时均线、主力大单买均价计算（含 T+1 隔夜风险缓冲），仅供参考不构成投资建议。</div>
+  </div>
+
+  <footer>
+    数据来源：东方财富公开行情接口（push2delay / push2his），自动刷新 · 时间轴自 9:15 集合竞价起 · 球体为每分钟大单聚合（阈值可调），点击球体查看单笔明细。通达信兼容版：无需外部组件，IE 内核浏览器亦可运行。<br>
+    本页面仅供技术学习与行情观察，不构成任何投资建议。行情数据可能存在延迟，请以交易所官方数据为准。
+  </footer>
+
+</div>
+
+<!-- 按依赖顺序加载（ES5 兼容，支持直接双击 file:// 打开及通达信内嵌浏览器） -->
+<script src="js/config.js"></script>
+<script src="js/api.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/ai.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
