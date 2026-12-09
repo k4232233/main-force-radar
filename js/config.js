@@ -1,5 +1,5 @@
 /* ==========================================================================
-   config.js — 全局配置、状态与通用工具函数（ES5 兼容）
+   config.js — 全局配置、状态、主题读取与通用工具函数（ES5 兼容）
    ========================================================================== */
 (function (global) {
   var Radar = global.Radar = global.Radar || {};
@@ -33,6 +33,7 @@
     trends: [],
     klines: [],
     ticks: [],
+    bigTicks: [],
     auction: [],
     seen: {},
     seenN: 0,
@@ -51,13 +52,78 @@
   Radar.plot = {
     padL: 58, padR: 14, padT: 14, padB: 24,
     plotW: 1, plotH: 1, priceH: 1, volH: 1,
-    lo: 0, hi: 0, first: 0, span: 255
+    lo: 0, hi: 0, first: 0, span: 255,
+    balls: []
   };
+
+  var themeCache = null;
+  function readVar(cs, name, fallback) {
+    if (!cs || !cs.getPropertyValue) return fallback;
+    var v = cs.getPropertyValue(name);
+    if (!v) return fallback;
+    v = v.replace(/^\s+|\s+$/g, '');
+    return v || fallback;
+  }
+
+  function getTheme() {
+    if (themeCache) return themeCache;
+    var cs = null;
+    try {
+      if (global.getComputedStyle && document && document.documentElement) {
+        cs = global.getComputedStyle(document.documentElement);
+      }
+    } catch (e) {}
+    themeCache = {
+      bgTrack: readVar(cs, '--bg-track', '#231a38'),
+      bgPopover: readVar(cs, '--bg-popover', 'rgba(22, 16, 36, 0.98)'),
+      textBright: readVar(cs, '--text-bright', '#fff5fb'),
+      textSecondary: readVar(cs, '--text-secondary', '#c2b4dc'),
+      textMuted: readVar(cs, '--text-muted', '#9b8cc0'),
+      brandRose: readVar(cs, '--brand-rose', '#ff66b2'),
+      brandRoseSoft: readVar(cs, '--brand-rose-soft', '#ff9ed2'),
+      brandViolet: readVar(cs, '--brand-violet', '#c084fc'),
+      up: readVar(cs, '--up', '#ff4d7d'),
+      upSoft: readVar(cs, '--up-soft', '#ff78a0'),
+      upInk: readVar(cs, '--up-ink', '#180610'),
+      down: readVar(cs, '--down', '#34e8b4'),
+      downSoft: readVar(cs, '--down-soft', '#5ef0c6'),
+      downInk: readVar(cs, '--down-ink', '#07221a'),
+      warn: readVar(cs, '--warn', '#fbbf24'),
+      grid: readVar(cs, '--chart-grid', 'rgba(138, 108, 196, 0.22)'),
+      sep: readVar(cs, '--chart-sep', 'rgba(138, 108, 196, 0.40)'),
+      pre: readVar(cs, '--chart-pre', 'rgba(169, 155, 194, 0.65)'),
+      areaTop: readVar(cs, '--chart-area-top', 'rgba(192, 132, 252, 0.20)'),
+      areaBot: readVar(cs, '--chart-area-bot', 'rgba(255, 102, 178, 0.01)'),
+      volUp: readVar(cs, '--chart-vol-up', 'rgba(255, 77, 125, 0.80)'),
+      volDown: readVar(cs, '--chart-vol-down', 'rgba(52, 232, 180, 0.78)'),
+      volFlat: readVar(cs, '--chart-vol-flat', 'rgba(138, 108, 196, 0.50)'),
+      bubbleUp: readVar(cs, '--chart-bubble-up', 'rgba(255, 77, 125, 0.94)'),
+      bubbleUpStroke: readVar(cs, '--chart-bubble-up-stroke', 'rgba(255, 206, 230, 0.78)'),
+      bubbleDown: readVar(cs, '--chart-bubble-down', 'rgba(52, 232, 180, 0.92)'),
+      bubbleDownStroke: readVar(cs, '--chart-bubble-down-stroke', 'rgba(198, 255, 238, 0.72)'),
+      crosshair: readVar(cs, '--chart-crosshair', 'rgba(255, 102, 178, 0.68)'),
+      flowUp: readVar(cs, '--chart-flow-up', 'rgba(255, 77, 125, 0.24)'),
+      flowDown: readVar(cs, '--chart-flow-down', 'rgba(52, 232, 180, 0.22)')
+    };
+    return themeCache;
+  }
+
+  Radar.theme = getTheme;
 
   function $(id) { return document.getElementById(id); }
   function pad2(n) { return n < 10 ? '0' + n : '' + n; }
 
-  /* 时间轴：9:15集合竞价起 → 11:30（0..135），13:01 → 15:00（136..255） */
+  function escHtml(s) {
+    if (s == null) return '';
+    return ('' + s)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  /* 时间轴：9:15集合竞价起 -> 11:30（0..135），13:01 -> 15:00（136..255） */
   function fmtMin(i) {
     var total = (i <= 135 ? 555 + i : 780 + (i - 135));
     return pad2(Math.floor(total / 60)) + ':' + pad2(total % 60);
@@ -120,8 +186,9 @@
     }
   }
 
-  function evtPos(e) {
-    var r = e.target.getBoundingClientRect();
+  function evtPos(e, target) {
+    var el = target || e.target;
+    var r = el.getBoundingClientRect();
     return { x: (e.clientX - r.left), y: (e.clientY - r.top) };
   }
 
@@ -136,7 +203,7 @@
     return '已收盘';
   }
 
-  /* 东财数据时段：live(09:15-11:32/12:59-15:02实时推送) | after(午休/15:02-20:00盘后定格) | clear(20:00-次日09:14或周末，逐笔大单可能清库) */
+  /* 东财数据时段：live(09:15-11:32/12:59-15:02实时推送) | after(午休/15:02-20:00盘后定格) | clear(20:00-次日09:14或周末) */
   function emDataPhase(nowDate) {
     var now = nowDate || new Date(), d = now.getDay();
     if (d === 0 || d === 6) return 'clear';
@@ -154,6 +221,7 @@
   Radar.util = {
     $: $,
     pad2: pad2,
+    escHtml: escHtml,
     fmtMin: fmtMin,
     minuteIdx: minuteIdx,
     fmtMoney: fmtMoney,

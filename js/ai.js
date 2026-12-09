@@ -38,7 +38,7 @@
   /* 方案A：日线结构(ATR14 + 前高/均线支撑) + 盘中分时均线/主力大单成本融合盈亏比引擎
      日K未加载或失败时自动降级为纯盘中估算 */
   function computeRR(ctx) {
-    var price = ctx.price, avg = ctx.avg, dayHi = ctx.dayHi, dayLo = ctx.dayLo;
+    var price = ctx.price, avg = ctx.avg, dayLo = ctx.dayLo;
     var limitPct = ctx.limitPct, pricePct = ctx.pricePct, vol = ctx.vol;
     var bigBuyAvg = ctx.bigBuyAvg || 0, score = ctx.score != null ? ctx.score : 50;
     var klines = ctx.klines || [], curDate = ctx.date || '';
@@ -191,15 +191,15 @@
     };
   }
 
-  function computeAI(cutoff) {
-    var snap = API.snapshotAt(cutoff);
+  function computeAI(cutoff, preSnap) {
+    var snap = preSnap || API.snapshotAt(cutoff);
     var tr = state.trends, agg = snap.agg, t = snap.totals;
     var ai = { ok: false, score: null, conf: '', signals: [], metrics: [], factors: [], rr: null, texts: [] };
     if (!t) return ai;
 
     var i, bb = t.buyBig, sb = t.sellBig, ba = t.buyAll, sa = t.sellAll;
     var bigTotal = bb + sb, allTotal = ba + sa;
-    var first = -1, last = -1, cnt = 0, bCnt = 0, sCnt = 0;
+    var first = -1, last = -1, cnt = 0;
 
     for (i = 0; i <= 255; i++) {
       if (!agg[i] || !tr[i]) continue;
@@ -220,17 +220,11 @@
       if (tr[i][4] < dayLo) dayLo = tr[i][4];
     }
 
-    var bigBuyAmt = 0, bigBuyVol = 0;
-    for (i = 0; i < state.ticks.length; i++) {
-      var tk = state.ticks[i];
-      if (cutoff >= 0 && U.minuteIdx(tk.t) > cutoff) continue;
-      if (tk.amt >= state.threshold) {
-        if (tk.bs === '2') { bCnt++; bigBuyAmt += tk.amt; bigBuyVol += tk.vol; }
-        else sCnt++;
-      }
-    }
+    var bCnt = t.buyBigCnt || 0;
+    var sCnt = t.sellBigCnt || 0;
     var bigCnt = bCnt + sCnt;
-    var bigBuyAvg = bigBuyVol > 0 ? (bigBuyAmt / (bigBuyVol * 100)) : 0;
+    var bigBuyVol = t.buyBigVol || 0;
+    var bigBuyAvg = bigBuyVol > 0 ? (bb / (bigBuyVol * 100)) : 0;
 
     /* 近30分钟窗口、时段净流入、大单持续性统计 */
     var wStart = Math.max(first, last - 29);
@@ -298,20 +292,14 @@
     else if (dayNet < 0) rhythm = '全天净流出为主';
     else rhythm = '多空基本均衡';
 
-    /* ======================================================================
-       五维量化评分模型（严格归一至 50 ± 50 = [0, 100]）
-       ====================================================================== */
-
-    /* 1) 主力资金强度（±18）：贝叶斯收缩净流入率 + 主力净额占全天成交比 */
+    /* 五维量化评分模型（严格归一至 50 ± 50 = [0, 100]） */
     var priorAmt = Math.max(state.threshold * 3, allTotal * 0.06);
     var shrunkNetRatio = bigTotal > 0 ? dayNet / (bigTotal + priorAmt) : 0;
     var impactRatio = allTotal > 0 ? tanh((dayNet / allTotal) / 0.14) : 0;
     var fMain = (shrunkNetRatio * 0.65 + impactRatio * 0.35) * 18;
 
-    /* 2) 全量主动买盘订单流（±8）：覆盖中小单真实买卖失衡，大单稀少时仍有效 */
     var fOrder = tanh(allFlowRatio / 0.28) * 8;
 
-    /* 3) 动量与持续性（±10）：近30分钟贝叶斯收缩动量 + 净流入分钟占比持续性 */
     var rPrior = Math.max(state.threshold * 2, rAll * 0.08);
     var shrunkRecent = recentBig > 0 ? recentNet / (recentBig + rPrior) : 0;
     var activeMin = posMin + negMin;
@@ -320,13 +308,11 @@
     var rPersist = rActive > 0 ? (rPosMin - rNegMin) / (rActive + 2) : 0;
     var fMom = (shrunkRecent * 0.55 + persist * 0.25 + rPersist * 0.20) * 10;
 
-    /* 4) 量价结构与日内分位（±9）：板块归一趋势 + 均价偏离 + 日内高低分位 */
     var trendSig = tanh(pricePct / (limitPct * 0.45));
     var vwapSig = tanh(vwapDev / (limitPct * 0.15));
     var posSig = (rangePos * 2 - 1) * U.clamp(vol / 1.2, 0.2, 1);
     var fPrice = (trendSig * 0.45 + vwapSig * 0.30 + posSig * 0.25) * 9;
 
-    /* 5) 量价共振 / 背离 / 冲高回落修正（±5） */
     var fAdj = 0;
     var volAmp = U.clamp(volRatio, 0.6, 1.8);
     if (pvFit === '共振向上') fAdj += 2.6 * U.clamp((volAmp - 0.5), 0.5, 1.3);
@@ -334,11 +320,9 @@
     else if (pvFit.indexOf('背离') >= 0) fAdj -= 2.8;
     else if (pvFit.indexOf('吸筹') >= 0) fAdj += 1.8;
 
-    /* 冲高回落风险惩罚：曾冲高且从高点回撤较大 + 近期资金转弱 */
     if (vol >= limitPct * 0.25 && rangePos < 0.38 && pullback >= limitPct * 0.15 && recentNet <= 0) {
       fAdj -= 2.2;
     }
-    /* 探底回升企稳加分：下探后拉回高位 + 近期资金净流入 */
     if (vol >= limitPct * 0.25 && rangePos > 0.72 && recentNet > 0) {
       fAdj += 1.6;
     }
@@ -348,7 +332,6 @@
     var score = Math.round(U.clamp(rawScore, 0, 100));
     var lv = scoreLevel(score);
 
-    /* 样本置信度评估 */
     var confScore = U.clamp(bigCnt / 12, 0, 1) * 0.5 + U.clamp(part / 0.22, 0, 1) * 0.3 + U.clamp(cnt / 45, 0, 1) * 0.2;
     var confText = confScore >= 0.68 ? '高（大单样本充足）' : (confScore >= 0.35 ? '中（样本适中）' : '低（大单偏少，侧重全量与量价）');
 
@@ -360,7 +343,6 @@
       { name: '共振修正', val: fAdj, max: 5 }
     ];
 
-    /* 信号标签 */
     var signals = [];
     function addSig(txt, c) { signals.push({ t: txt, c: c }); }
     if (bigTotal <= 0) {
@@ -384,7 +366,6 @@
     if (rhythm.indexOf('流入') >= 0) addSig(rhythm, 'bull');
     else if (rhythm.indexOf('流出') >= 0) addSig(rhythm, 'bear');
 
-    /* 核心指标卡 */
     var metrics = [];
     metrics.push({
       k: '主力净流入率',
@@ -424,7 +405,6 @@
       c: rhythm.indexOf('流入') >= 0 ? 'up' : (rhythm.indexOf('流出') >= 0 ? 'down' : '')
     });
 
-    /* AI 解读文案（修复多空相抵百分比溢出，结合五维评分解释） */
     var texts = [];
     var segS = '早盘 ' + (segE > 0 ? '+' : '') + U.fmtMoney(segE) +
       ' / 午盘 ' + (segM > 0 ? '+' : '') + U.fmtMoney(segM) +
@@ -507,8 +487,8 @@
       '<div class="rr-right">' + anchors.join('') + '</div>';
   }
 
-  function renderAI(cutoff) {
-    var ai = computeAI(cutoff);
+  function renderAI(cutoff, preSnap) {
+    var ai = computeAI(cutoff, preSnap);
     var badge = U.$('aiBadge'), scoreEl = U.$('aiScore'), levelEl = U.$('aiLevel'), confEl = U.$('aiConf');
     var thr = U.$('aiThr');
     if (thr) thr.textContent = U.fmtMoney(state.threshold);
@@ -518,7 +498,7 @@
       badge.className = 'ai-badge';
       scoreEl.textContent = '--';
       levelEl.textContent = '休市或数据未加载';
-      levelEl.style.color = '#b2a4cc';
+      levelEl.style.color = '';
       if (confEl) confEl.textContent = '置信度：--';
       U.$('aiSignals').innerHTML = '';
       U.$('aiMetrics').innerHTML = '';
@@ -550,10 +530,8 @@
     }
     U.$('aiMetrics').innerHTML = m;
 
-    /* 渲染 T+1 盈亏比标尺条 */
     renderRRStrip(ai.rr);
 
-    /* 渲染五维因子归因条 */
     var fBox = U.$('aiFactors');
     if (fBox) {
       var fh = '<div class="factor-title"><span>五维评分因子拆解（基准 50 分）</span><span class="num">净贡献 ' + (ai.score - 50 >= 0 ? '+' : '') + (ai.score - 50) + '</span></div>';

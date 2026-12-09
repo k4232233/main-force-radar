@@ -1,0 +1,131 @@
+/* ==========================================================================
+   tokens.css — 主力雷达 · 久留美（KURUMI）统一设计令牌
+   ========================================================================== */
+
+:root {
+  /* 表面层级（4 级深紫基底） */
+  --bg-page: #120d1b;
+  --bg-inset: #150f22;
+  --bg-card: #1c152a;
+  --bg-card-glass: rgba(28, 21, 42, 0.94);
+  --bg-elevated: #241a38;
+  --bg-table-head: #1e162e;
+  --bg-track: #231a38;
+  --bg-popover: rgba(22, 16, 36, 0.98);
+  --bg-scrim: rgba(8, 4, 18, 0.64);
+
+  /* 边框层级 */
+  --border-subtle: #352752;
+  --border-default: #413061;
+  --border-strong: #4e3975;
+  --border-divider: rgba(138, 108, 196, 0.24);
+
+  /* 文本层级（全层级通过 WCAG 2.1 AA >= 4.5:1） */
+  --text-bright: #fff5fb;
+  --text-primary: #f5efff;
+  --text-secondary: #c2b4dc;
+  --text-muted: #9b8cc0;
+
+  /* 品牌与强调色（久留美粉紫） */
+  --brand-rose: #ff66b2;
+  --brand-rose-soft: #ff9ed2;
+  --brand-rose-tint: rgba(255, 102, 178, 0.14);
+  --brand-rose-border: rgba(255, 102, 178, 0.45);
+  --brand-violet: #c084fc;
+  --brand-violet-tint: rgba(192, 132, 252, 0.14);
+  --brand-cta-start: #b81d66;
+  --brand-cta-end: #7226c9;
+  --brand-cta-border: #ff85c0;
+  --brand-cta-text: #ffffff;
+
+  /* A 股语义色（红涨/买 B · 绿跌/卖 S · 均价/中性琥珀） */
+  --up: #ff4d7d;
+  --up-soft: #ff78a0;
+  --up-ink: #180610;
+  --up-tint: rgba(255, 77, 125, 0.14);
+  --up-border: rgba(255, 77, 125, 0.55);
+
+  --down: #34e8b4;
+  --down-soft: #5ef0c6;
+  --down-ink: #07221a;
+  --down-tint: rgba(52, 232, 180, 0.12);
+  --down-border: rgba(52, 232, 180, 0.50);
+
+  --warn: #fbbf24;
+  --warn-soft: #fcd34d;
+  --warn-tint: rgba(251, 191, 36, 0.12);
+  --warn-border: rgba(251, 191, 36, 0.50);
+
+  --cyan: #45d1ff;
+
+  /* 图表专用半透明令牌（供 Canvas 读取） */
+  --chart-grid: rgba(138, 108, 196, 0.22);
+  --chart-sep: rgba(138, 108, 196, 0.40);
+  --chart-pre: rgba(169, 155, 194, 0.65);
+  --chart-area-top: rgba(192, 132, 252, 0.20);
+  --chart-area-bot: rgba(255, 102, 178, 0.01);
+  --chart-vol-up: rgba(255, 77, 125, 0.80);
+  --chart-vol-down: rgba(52, 232, 180, 0.78);
+  --chart-vol-flat: rgba(138, 108, 196, 0.50);
+  --chart-bubble-up: rgba(255, 77, 125, 0.94);
+  --chart-bubble-up-stroke: rgba(255, 206, 230, 0.78);
+  --chart-bubble-down: rgba(52, 232, 180, 0.92);
+  --chart-bubble-down-stroke: rgba(198, 255, 238, 0.72);
+  --chart-crosshair: rgba(255, 102, 178, 0.68);
+  --chart-flow-up: rgba(255, 77, 125, 0.24);
+  --chart-flow-down: rgba(52, 232, 180, 0.22);
+
+  /* 字体与圆角 */
+  --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", sans-serif;
+  --font-mono: Consolas, "Liberation Mono", "SFMono-Regular", Menlo, monospace;
+
+  --radius-xs: 8px;
+  --radius-sm: 10px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --radius-xl: 22px;
+  --radius-pill: 999px;
+
+  /* 阴影与焦点环 */
+  --shadow-card: 0 8px 26px rgba(8, 4, 18, 0.45), inset 0 1px 0 rgba(255, 179, 217, 0.09);
+  --shadow-popover: 0 14px 36px rgba(6, 2, 16, 0.76), 0 0 18px rgba(255, 102, 178, 0.20);
+  --shadow-cta: 0 6px 18px rgba(184, 29, 102, 0.36);
+  --focus-ring: 0 0 0 2px var(--bg-page), 0 0 0 4px var(--brand-rose);
+
+  /* 动效曲线 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 150ms;
+  --dur-base: 220ms;
+}
+
+/* 浏览器原生表面一致性（选区、光标、滚动条、键盘焦点） */
+::selection {
+  background: rgba(255, 102, 178, 0.34);
+  color: var(--text-bright);
+}
+
+input, select, textarea {
+  caret-color: var(--brand-rose);
+}
+
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-track { background: var(--bg-inset); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: var(--border-default); border-radius: 4px; }
+::-webkit-scrollbar-thumb:hover { background: var(--brand-rose); }
+
+:focus-visible {
+  outline: 2px solid var(--brand-rose);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

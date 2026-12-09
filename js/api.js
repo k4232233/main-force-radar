@@ -1,5 +1,5 @@
 /* ==========================================================================
-   api.js — 东方财富 JSONP 数据引擎（独立节点防冲突 + 错峰防限流 + 主板扫描）
+   api.js — 东方财富 JSONP 数据引擎（独立节点防冲突 + 错峰防限流 + 分钟快照缓存）
    ========================================================================== */
 (function (global) {
   var Radar = global.Radar = global.Radar || {};
@@ -8,6 +8,7 @@
   var U = Radar.util;
 
   var jpSeq = 0;
+  var snapCache = {};
 
   /* JSONP 工具（独立脚本 ID、超时与双主机回退） */
   function jsonp(path, params, cb, timeoutMs) {
@@ -114,7 +115,7 @@
             continue;
           }
           if (bs !== '1' && bs !== '2') continue;
-          state.ticks.push({ t: t, price: price, vol: vol, amt: vol * 100 * price, bs: bs });
+          state.ticks.push({ t: t, price: price, vol: vol, amt: vol * 100 * price, bs: bs, mIdx: U.minuteIdx(t) });
         }
         done(null);
       }
@@ -128,7 +129,7 @@
     for (i = 0; i < state.ticks.length; i++) {
       t = state.ticks[i];
       if (t.t >= '09:15:00' && t.t < '09:30:00') {
-        var idx = U.minuteIdx(t.t);
+        var idx = t.mIdx != null ? t.mIdx : U.minuteIdx(t.t);
         var g = byMin[idx] || (byMin[idx] = { v: 0, vol: 0, amt: 0, hi: 0, lo: 1e18 });
         g.v = t.price;
         g.vol += t.vol;
@@ -153,7 +154,7 @@
     }
   }
 
-  /* 日K线加载（push2his 独立域名，仅切股拉取一次并内存缓存，用于计算 ATR 与压力/支撑位，不参与定时轮询） */
+  /* 日K线加载（push2his 独立域名，仅切股拉取一次并内存缓存，不参与定时轮询） */
   var klineCache = {};
   function loadKlines(secid, done) {
     if (!secid) { if (done) done(null); return; }
@@ -221,62 +222,106 @@
     document.head.appendChild(s);
   }
 
-  /* 全天大单聚合 */
+  /* 全天大单聚合（按分钟预聚合 + 预过滤排序 bigTicks，悬浮快照 O(256) 不再扫描全量 ticks） */
   function aggregate() {
-    var agg = {}, i, t, a;
+    var agg = {}, bigTicks = [], i, t, a, idx;
+    var thr = state.threshold;
     for (i = 0; i < state.ticks.length; i++) {
       t = state.ticks[i];
-      var idx = U.minuteIdx(t.t);
+      idx = t.mIdx != null ? t.mIdx : (t.mIdx = U.minuteIdx(t.t));
       a = agg[idx];
-      if (!a) a = agg[idx] = { buyAll: 0, sellAll: 0, buyBig: 0, sellBig: 0, cntAll: 0, bigCnt: 0 };
+      if (!a) {
+        a = agg[idx] = {
+          buyAll: 0, sellAll: 0, buyBig: 0, sellBig: 0,
+          cntAll: 0, bigCnt: 0, buyBigCnt: 0, sellBigCnt: 0, buyBigVol: 0
+        };
+      }
       a.cntAll++;
       if (t.bs === '2') {
         a.buyAll += t.amt;
-        if (t.amt >= state.threshold) { a.buyBig += t.amt; a.bigCnt++; }
+        if (t.amt >= thr) {
+          a.buyBig += t.amt;
+          a.bigCnt++;
+          a.buyBigCnt++;
+          a.buyBigVol += t.vol;
+          bigTicks.push(t);
+        }
       } else {
         a.sellAll += t.amt;
-        if (t.amt >= state.threshold) { a.sellBig += t.amt; a.bigCnt++; }
+        if (t.amt >= thr) {
+          a.sellBig += t.amt;
+          a.bigCnt++;
+          a.sellBigCnt++;
+          bigTicks.push(t);
+        }
       }
     }
+    bigTicks.sort(function (x, y) { return x.t < y.t ? -1 : (x.t > y.t ? 1 : 0); });
+    state.bigTicks = bigTicks;
     state.minuteAgg = agg;
-    var bb = 0, sb = 0, ba = 0, sa = 0;
+    snapCache = {};
+
+    var bb = 0, sb = 0, ba = 0, sa = 0, bc = 0, sc = 0, bv = 0;
     for (var k in agg) {
-      bb += agg[k].buyBig;
-      sb += agg[k].sellBig;
-      ba += agg[k].buyAll;
-      sa += agg[k].sellAll;
+      var g = agg[k];
+      bb += g.buyBig;
+      sb += g.sellBig;
+      ba += g.buyAll;
+      sa += g.sellAll;
+      bc += g.buyBigCnt;
+      sc += g.sellBigCnt;
+      bv += g.buyBigVol;
     }
-    state.totals = { buyBig: bb, sellBig: sb, netBig: bb - sb, buyAll: ba, sellAll: sa, netAll: ba - sa };
+    state.totals = {
+      buyBig: bb, sellBig: sb, netBig: bb - sb,
+      buyAll: ba, sellAll: sa, netAll: ba - sa,
+      buyBigCnt: bc, sellBigCnt: sc, buyBigVol: bv
+    };
   }
 
-  /* 截至 cutoff 分钟的大单快照聚合（cutoff < 0 则全天） */
+  /* 截至 cutoff 分钟的大单快照聚合（O(256) + 内存缓存，cutoff < 0 则全天） */
   function snapshotAt(cutoff) {
-    var agg = {}, i, t, bb = 0, sb = 0, ba = 0, sa = 0;
-    for (i = 0; i < state.ticks.length; i++) {
-      t = state.ticks[i];
-      if (cutoff >= 0 && U.minuteIdx(t.t) > cutoff) continue;
-      var idx = U.minuteIdx(t.t);
-      var a = agg[idx];
-      if (!a) a = agg[idx] = { buyAll: 0, sellAll: 0, buyBig: 0, sellBig: 0, cntAll: 0, bigCnt: 0 };
-      a.cntAll++;
-      if (t.bs === '2') {
-        a.buyAll += t.amt;
-        if (t.amt >= state.threshold) { a.buyBig += t.amt; a.bigCnt++; }
-      } else {
-        a.sellAll += t.amt;
-        if (t.amt >= state.threshold) { a.sellBig += t.amt; a.bigCnt++; }
-      }
+    var key = cutoff < 0 ? 'all' : cutoff;
+    if (snapCache[key]) return snapCache[key];
+
+    if (cutoff < 0) {
+      var full = {
+        agg: state.minuteAgg,
+        totals: state.totals || {
+          buyBig: 0, sellBig: 0, netBig: 0,
+          buyAll: 0, sellAll: 0, netAll: 0,
+          buyBigCnt: 0, sellBigCnt: 0, buyBigVol: 0
+        }
+      };
+      snapCache[key] = full;
+      return full;
     }
-    for (var k in agg) {
-      bb += agg[k].buyBig;
-      sb += agg[k].sellBig;
-      ba += agg[k].buyAll;
-      sa += agg[k].sellAll;
+
+    var src = state.minuteAgg || {};
+    var agg = {}, i, g;
+    var bb = 0, sb = 0, ba = 0, sa = 0, bc = 0, sc = 0, bv = 0;
+    for (i = 0; i <= cutoff; i++) {
+      g = src[i];
+      if (!g) continue;
+      agg[i] = g;
+      bb += g.buyBig;
+      sb += g.sellBig;
+      ba += g.buyAll;
+      sa += g.sellAll;
+      bc += g.buyBigCnt;
+      sc += g.sellBigCnt;
+      bv += g.buyBigVol;
     }
-    return {
+    var res = {
       agg: agg,
-      totals: { buyBig: bb, sellBig: sb, netBig: bb - sb, buyAll: ba, sellAll: sa, netAll: ba - sa }
+      totals: {
+        buyBig: bb, sellBig: sb, netBig: bb - sb,
+        buyAll: ba, sellAll: sa, netAll: ba - sa,
+        buyBigCnt: bc, sellBigCnt: sc, buyBigVol: bv
+      }
     };
+    snapCache[key] = res;
+    return res;
   }
 
   /* 从链接读取股票参数（兼容通达信 ##sc## 占位符） */

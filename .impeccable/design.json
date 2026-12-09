@@ -1,0 +1,160 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-09T22:55:00+08:00",
+  "title": "Design System: 主力雷达 · 分时大单监控 (KURUMI)",
+  "extensions": {
+    "colorMeta": {
+      "brand-rose": {
+        "role": "primary",
+        "displayName": "Kurumi Rose",
+        "canonical": "#ff66b2",
+        "tonalRamp": ["#2d0b1d", "#5c1439", "#8f1c56", "#c42b78", "#ff66b2", "#ff8ec6", "#ffb8dc", "#ffe3f1"]
+      },
+      "brand-cta-start": {
+        "role": "primary",
+        "displayName": "Deep Berry CTA",
+        "canonical": "#b81d66",
+        "tonalRamp": ["#240514", "#4a0b29", "#751241", "#991755", "#b81d66", "#db4689", "#f285b5", "#fbd2e4"]
+      },
+      "brand-violet": {
+        "role": "secondary",
+        "displayName": "Intraday Violet",
+        "canonical": "#c084fc",
+        "tonalRamp": ["#211036", "#3d1d66", "#5e2d9e", "#874cd1", "#a86af2", "#c084fc", "#d8b4fe", "#f1e4ff"]
+      },
+      "market-up": {
+        "role": "tertiary",
+        "displayName": "A-Share Up Rose",
+        "canonical": "#ff4d7d",
+        "tonalRamp": ["#2e0814", "#5e1128", "#941a3f", "#cc295a", "#ff4d7d", "#ff78a0", "#ffadc6", "#ffe0ea"]
+      },
+      "market-down": {
+        "role": "tertiary",
+        "displayName": "A-Share Down Mint",
+        "canonical": "#34e8b4",
+        "tonalRamp": ["#06241b", "#0b4736", "#127358", "#1ba37d", "#24cc9d", "#34e8b4", "#7df2cf", "#cbfaed"]
+      },
+      "market-warn": {
+        "role": "tertiary",
+        "displayName": "VWAP Amber",
+        "canonical": "#fbbf24",
+        "tonalRamp": ["#2e2004", "#5c4108", "#8f660d", "#c79014", "#fbbf24", "#fcd34d", "#fde68a", "#fef5cc"]
+      },
+      "bg-page": {
+        "role": "neutral",
+        "displayName": "Obsidian Amethyst",
+        "canonical": "#120d1b",
+        "tonalRamp": ["#0b0811", "#120d1b", "#1c152a", "#2b2042", "#413061", "#6b5891", "#9b8cc0", "#f5efff"]
+      },
+      "text-muted": {
+        "role": "neutral",
+        "displayName": "Audited Lavender Muted",
+        "canonical": "#9b8cc0",
+        "tonalRamp": ["#150f22", "#281e3d", "#443466", "#64528c", "#816fab", "#9b8cc0", "#c2b4dc", "#ebe3fa"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Numeric Display", "purpose": "Live stock quote prices and AI composite score readouts." },
+      "headline": { "displayName": "Stock Headline", "purpose": "Hero stock name and 404 primary headline." },
+      "title": { "displayName": "Panel Title", "purpose": "Card and section headings paired with the rose-violet accent dot." },
+      "body": { "displayName": "Body Copy", "purpose": "AI multi-paragraph commentary, banners, and 404 guidance." },
+      "label": { "displayName": "Data Label", "purpose": "KPI captions, legend labels, table headers, filter chips, and notes." }
+    },
+    "shadows": [
+      { "name": "card", "value": "0 8px 26px rgba(8, 4, 18, 0.45), inset 0 1px 0 rgba(255, 179, 217, 0.09)", "purpose": "Resting elevation for primary dashboard panels and header." },
+      { "name": "popover", "value": "0 14px 36px rgba(6, 2, 16, 0.76), 0 0 18px rgba(255, 102, 178, 0.20)", "purpose": "Floating chart tooltips, search listbox, and minute detail dialog." },
+      { "name": "cta", "value": "0 6px 18px rgba(184, 29, 102, 0.36)", "purpose": "Primary CTA buttons and selected threshold chips." }
+    ],
+    "motion": [
+      { "name": "ease-out", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Logo lockup and subtle interactive hover feedback." },
+      { "name": "dur-fast", "value": "150ms", "purpose": "Control border, background, and focus transitions." },
+      { "name": "dur-base", "value": "220ms", "purpose": "Icon hover and 404 image scale transitions (disabled under prefers-reduced-motion)." }
+    ],
+    "breakpoints": [
+      { "name": "tablet-lg", "value": "1100px" },
+      { "name": "tablet", "value": "820px" },
+      { "name": "mobile", "value": "600px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Action Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "High-contrast berry-violet CTA used for manual refresh and primary 404 recovery.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">刷新</button>",
+      "css": ".ds-btn-primary { background: linear-gradient(135deg, var(--brand-cta-start, #b81d66), var(--brand-cta-end, #7226c9)); border: 1px solid var(--brand-cta-border, #ff85c0); color: #ffffff; border-radius: var(--radius-sm, 10px); padding: 6px 14px; min-height: 36px; font-size: 0.75rem; font-weight: 650; cursor: pointer; transition: box-shadow 150ms ease, filter 150ms ease; } .ds-btn-primary:hover { box-shadow: 0 6px 18px rgba(184, 29, 102, 0.36); filter: brightness(1.08); } .ds-btn-primary:focus-visible { outline: none; box-shadow: 0 0 0 2px #120d1b, 0 0 0 4px #ff66b2; }"
+    },
+    {
+      "name": "Secondary Control Button",
+      "kind": "button",
+      "refersTo": "button-secondary",
+      "description": "Recessed plum utility button used for pause, recalculate, and secondary navigation.",
+      "html": "<button type=\"button\" class=\"ds-btn-secondary\">暂停</button>",
+      "css": ".ds-btn-secondary { background: var(--bg-inset, #150f22); border: 1px solid var(--border-default, #413061); color: var(--text-primary, #f5efff); border-radius: var(--radius-sm, 10px); padding: 6px 14px; min-height: 36px; font-size: 0.75rem; cursor: pointer; transition: border-color 150ms ease, background-color 150ms ease; } .ds-btn-secondary:hover { border-color: var(--brand-rose, #ff66b2); background: var(--bg-elevated, #241a38); } .ds-btn-secondary:focus-visible { outline: none; box-shadow: 0 0 0 2px #120d1b, 0 0 0 4px #ff66b2; }"
+    },
+    {
+      "name": "Threshold Filter Chips",
+      "kind": "chip",
+      "refersTo": "chip-active",
+      "description": "Pill filter bar switching the big-order amount threshold between 50万 and 1000万.",
+      "html": "<div class=\"ds-chips\" role=\"group\" aria-label=\"大单金额阈值\"><button type=\"button\" class=\"ds-chip ds-chip-on\" aria-pressed=\"true\">50万</button><button type=\"button\" class=\"ds-chip\" aria-pressed=\"false\">100万</button><button type=\"button\" class=\"ds-chip\" aria-pressed=\"false\">500万</button></div>",
+      "css": ".ds-chips { display: flex; gap: 6px; flex-wrap: wrap; } .ds-chip { background: var(--bg-inset, #150f22); border: 1px solid var(--border-default, #413061); color: var(--text-secondary, #c2b4dc); border-radius: 999px; padding: 4px 12px; min-height: 30px; font-size: 0.75rem; cursor: pointer; transition: border-color 150ms ease, color 150ms ease; } .ds-chip:hover { border-color: var(--brand-rose, #ff66b2); color: #fff5fb; } .ds-chip-on { background: linear-gradient(135deg, var(--brand-cta-start, #b81d66), var(--brand-cta-end, #7226c9)); border-color: var(--brand-cta-border, #ff85c0); color: #ffffff; font-weight: 650; box-shadow: 0 6px 18px rgba(184, 29, 102, 0.36); } .ds-chip:focus-visible { outline: none; box-shadow: 0 0 0 2px #120d1b, 0 0 0 4px #ff66b2; }"
+    },
+    {
+      "name": "Stock Search Combobox",
+      "kind": "input",
+      "refersTo": "input-search",
+      "description": "Recessed ticker/name search input with rose focus ring and caret.",
+      "html": "<input class=\"ds-input\" type=\"text\" placeholder=\"贵州茅台 600519，输入代码/名称切换\" aria-label=\"搜索股票代码或名称\">",
+      "css": ".ds-input { width: 260px; max-width: 100%; padding: 7px 12px; min-height: 36px; border-radius: var(--radius-sm, 10px); border: 1px solid var(--border-default, #413061); background: var(--bg-inset, #150f22); color: var(--text-primary, #f5efff); caret-color: var(--brand-rose, #ff66b2); font-size: 0.8125rem; transition: border-color 150ms ease, box-shadow 150ms ease; } .ds-input::placeholder { color: var(--text-muted, #9b8cc0); } .ds-input:focus { outline: none; border-color: var(--brand-rose, #ff66b2); box-shadow: 0 0 0 2px rgba(255, 102, 178, 0.28); }"
+    },
+    {
+      "name": "KPI Pill Card",
+      "kind": "card",
+      "refersTo": "card-surface",
+      "description": "Tabular numeric KPI tile displaying big-order buy, sell, net flow, and participation ratio.",
+      "html": "<div class=\"ds-kpi\"><div class=\"ds-kpi-k\">大单买入 (B)</div><div class=\"ds-kpi-v\">1.28亿</div></div>",
+      "css": ".ds-kpi { background: var(--bg-inset, #150f22); border: 1px solid var(--border-subtle, #352752); border-radius: var(--radius-md, 12px); padding: 8px 14px; min-width: 120px; } .ds-kpi-k { font-size: 0.75rem; color: var(--text-muted, #9b8cc0); margin-bottom: 3px; } .ds-kpi-v { font-size: 0.9375rem; font-weight: 750; color: var(--up, #ff4d7d); font-family: var(--font-mono, Consolas, monospace); font-variant-numeric: tabular-nums; }"
+    },
+    {
+      "name": "T+1 Risk/Reward Track",
+      "kind": "custom",
+      "refersTo": "card-surface",
+      "description": "Visual risk-to-reward bar plotting stop-loss defense, current price pin, and target resistance.",
+      "html": "<div class=\"ds-rr\"><div class=\"ds-rr-ends\"><span>止损 <b class=\"ds-down\">1472.00</b></span><span class=\"ds-bright\">现价 <b>1502.50</b></span><span>目标 <b class=\"ds-up\">1568.00</b></span></div><div class=\"ds-rr-track\"><span class=\"ds-rr-risk\"></span><span class=\"ds-rr-rew\"></span><span class=\"ds-rr-pin\"></span></div></div>",
+      "css": ".ds-rr { background: var(--bg-inset, #150f22); border: 1px solid var(--border-subtle, #352752); border-radius: 12px; padding: 12px 14px; width: 320px; max-width: 100%; } .ds-rr-ends { display: flex; justify-content: space-between; font-size: 0.75rem; color: var(--text-secondary, #c2b4dc); margin-bottom: 8px; font-family: var(--font-mono, Consolas, monospace); font-variant-numeric: tabular-nums; } .ds-bright { color: #fff5fb; } .ds-up { color: #ff4d7d; } .ds-down { color: #34e8b4; } .ds-rr-track { position: relative; height: 9px; border-radius: 6px; background: #231a38; } .ds-rr-risk { position: absolute; left: 0; top: 0; bottom: 0; width: 32%; border-radius: 6px 0 0 6px; background: linear-gradient(90deg, rgba(52, 232, 180, 0.58), rgba(52, 232, 180, 0.25)); } .ds-rr-rew { position: absolute; left: 32%; width: 68%; top: 0; bottom: 0; border-radius: 0 6px 6px 0; background: linear-gradient(90deg, rgba(255, 102, 178, 0.35), rgba(255, 77, 125, 0.78)); } .ds-rr-pin { position: absolute; top: 50%; left: 32%; width: 12px; height: 12px; margin: -6px 0 0 -6px; border-radius: 50%; background: #fff5fb; border: 2.5px solid #ff66b2; box-shadow: 0 0 8px rgba(255, 102, 178, 0.75); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Twilight Trading Desk",
+    "overview": "主力雷达 pairs the scannable discipline of an A-share intraday terminal with a signature dark-amethyst Kurumi (久留美) atmosphere. Deep plum surfaces absorb ambient screen glare during long trading sessions while calibrated rose-pink, mint-green, and amber signals cut cleanly through the canvas so price action and big-order dominance read in a single glance.\n\nEvery visual choice serves real-time tape reading first and personal companionship second. Numbers stay locked to monospace tabular columns, semantic A-share red/green conventions remain untouched, and the playful Kurumi mascot identity lives in brand marks, subtle rose borders, and non-trading recovery screens like 404 rather than competing with chart clarity.",
+    "keyCharacteristics": [
+      "Four-step obsidian-amethyst surface stack (`#120d1b` to `#241a38`) separating page canvas, recessed data wells, elevated panels, and interactive states.",
+      "Strict A-share semantic polarity: rose-red for buy/up (`B`), mint-green for sell/down (`S`), amber for VWAP average and neutral signals.",
+      "Full WCAG 2.1 AA contrast compliance across text tiers, primary gradients, and Canvas bubble glyphs (`>= 5.55:1`).",
+      "Shared CSS custom property source of truth in `css/tokens.css`, read directly by Canvas charts via `Radar.theme()`."
+    ],
+    "rules": [
+      { "name": "The A-Share Polarity Rule", "body": "Never invert red and green semantics: rose-red always signals rising prices or buyer-led big orders (`B`), and mint-green always signals falling prices or seller-led big orders (`S`).", "section": "colors" },
+      { "name": "The Dark-Ink Bubble Rule", "body": "Filled bright market bubbles (`#ff4d7d` and `#34e8b4`) always carry dark ink glyphs (`#180610` and `#07221a`) rather than white text so `B`/`S` markers remain legible at 10px radius.", "section": "colors" },
+      { "name": "The Single-Token Source Rule", "body": "Every stylesheet and Canvas renderer consumes semantic tokens defined in `css/tokens.css`; never introduce new ad-hoc lavender-gray or dark-plum hex literals.", "section": "colors" },
+      { "name": "The Tabular Lock Rule", "body": "Every dynamic numeric figure—prices, percentages, volumes, timestamps, scores, and risk/reward ratios—carries `.num` (`font-variant-numeric: tabular-nums`) and `rem` sizing so browser text scaling works cleanly without column jitter.", "section": "typography" },
+      { "name": "The Real-Scrim Rule", "body": "Mobile modal drawers always pair with a real `.detail-backdrop` overlay to capture outside taps cleanly; never fake modal backdrops with oversized `100vmax` box-shadows.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do declare and consume all colors, radii, borders, and typography through `css/tokens.css` and `Radar.theme()`.",
+      "Do enforce `>= 4.5:1` WCAG AA contrast on every text label, button gradient stop, and Canvas glyph.",
+      "Do keep every interactive control `>= 44×44px` on coarse pointers / mobile viewports and fully reachable via keyboard (`Tab`, `Enter`/`Space`, `Escape`).",
+      "Do respect `prefers-reduced-motion: reduce` by replacing continuous pulses or shakes with calm state borders.",
+      "Do preserve `tabular-nums` (`.num`) on all streaming stock prices, timestamps, amounts, and scores."
+    ],
+    "donts": [
+      "Don't hard-code ad-hoc hex or `rgba()` colors in HTML inline `style` attributes or JS rendering strings.",
+      "Don't place white text on bright mint-green (`#34e8b4`) or bright rose (`#ff4d7d` / `#ff5ca8`) fills.",
+      "Don't interpolate unescaped URL parameters or third-party API strings into `innerHTML`.",
+      "Don't reallocate Canvas backing stores (`canvas.width = ...`) or perform alternating DOM reads/writes inside unthrottled `mousemove`/`touchmove` handlers.",
+      "Don't invent backtest returns, win rates, or investment promises—preserve the neutral technical-observation disclaimer."
+    ]
+  }
+}

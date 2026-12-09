@@ -1,5 +1,5 @@
 /* ==========================================================================
-   chart.js — Canvas 图表渲染（分时主力球主图、AI 仪表盘、累计净流入图）
+   chart.js — Canvas 图表渲染（设计令牌驱动 + 尺寸缓存避免重建 + 无障碍摘要）
    ========================================================================== */
 (function (global) {
   var Radar = global.Radar = global.Radar || {};
@@ -8,40 +8,56 @@
   var U = Radar.util;
 
   function scoreColor(s) {
-    if (s >= 75) return '#ff4d7d';
-    if (s >= 60) return '#ff7eb3';
-    if (s >= 40) return '#fbbf24';
-    if (s >= 25) return '#6ee7c7';
-    return '#34e8b4';
+    var T = Radar.theme();
+    if (s >= 75) return T.up;
+    if (s >= 60) return T.upSoft;
+    if (s >= 40) return T.warn;
+    if (s >= 25) return T.downSoft;
+    return T.down;
+  }
+
+  /* 仅在物理像素尺寸变化时重设 canvas 宽高，避免悬浮重绘反复重建缓冲区 */
+  function prepareCanvas(cv, W, H) {
+    var dpr = global.devicePixelRatio || 1;
+    var tw = Math.round(W * dpr), th = Math.round(H * dpr);
+    if (cv.width !== tw || cv.height !== th) {
+      cv.width = tw;
+      cv.height = th;
+    }
+    var ctx = cv.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, W, H);
+    return ctx;
   }
 
   /* 分时大单主图 */
   function drawChart() {
     var cv = U.$('chart');
     if (!cv) return;
+    var T = Radar.theme();
     var W = cv.clientWidth || cv.parentNode.clientWidth || 800;
     var H = cv.clientHeight || 500;
-    var dpr = global.devicePixelRatio || 1;
-    cv.width = Math.round(W * dpr);
-    cv.height = Math.round(H * dpr);
-    var ctx = cv.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+    var ctx = prepareCanvas(cv, W, H);
 
     var tr = state.trends;
-    if (!tr || !tr.length) return;
+    if (!tr || !tr.length) {
+      plot.balls = [];
+      cv.setAttribute('aria-label', (state.name || state.code || '个股') + ' 分时大单主力图，暂无分时行情数据');
+      return;
+    }
 
     var compact = W < 480;
     var padL = compact ? 46 : 58, padR = compact ? 8 : 14, padT = 12, padB = 22;
     var plotW = W - padL - padR, plotH = H - padT - padB;
     var volH = Math.max(36, Math.round(plotH * 0.20));
     var priceH = plotH - volH - 18;
-    var lo = state.preClose, hi = state.preClose, maxVol = 0, i, r, first = 256;
+    var lo = state.preClose, hi = state.preClose, maxVol = 0, i, r, first = 256, lastBar = null;
 
     for (i = 0; i < tr.length; i++) {
       r = tr[i];
       if (!r) continue;
       if (i < first) first = i;
+      lastBar = r;
       if (r[4] < lo) lo = r[4];
       if (r[3] > hi) hi = r[3];
       if (r[5] > maxVol) maxVol = r[5];
@@ -63,10 +79,10 @@
     var agg = state.minuteAgg || {};
 
     /* 网格与价格刻度 */
-    ctx.strokeStyle = 'rgba(138,108,196,0.22)';
+    ctx.strokeStyle = T.grid;
     ctx.lineWidth = 1;
-    ctx.fillStyle = '#a99bc2';
-    ctx.font = (compact ? '9.5px' : '10.5px') + ' Consolas,sans-serif';
+    ctx.fillStyle = T.textMuted;
+    ctx.font = (compact ? '10px' : '11px') + ' Consolas,sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     for (var s = 0; s <= 4; s++) {
@@ -79,7 +95,7 @@
     }
 
     /* 昨收虚线 */
-    ctx.strokeStyle = 'rgba(169,155,194,0.65)';
+    ctx.strokeStyle = T.pre;
     U.dashLine(ctx, padL, Y(state.preClose), padL + plotW, Y(state.preClose), 4, 3);
 
     /* 成交量柱 */
@@ -89,12 +105,12 @@
       if (!r) continue;
       var hbar = (maxVol > 0 ? r[5] / maxVol : 0) * volH;
       var dc = r[2] - state.preClose;
-      ctx.fillStyle = dc > 0 ? 'rgba(255,77,125,0.80)' : (dc < 0 ? 'rgba(52,232,180,0.78)' : 'rgba(138,108,196,0.5)');
+      ctx.fillStyle = dc > 0 ? T.volUp : (dc < 0 ? T.volDown : T.volFlat);
       ctx.fillRect(X(i) - vx * 0.28, yb0 - hbar, vx * 0.56, hbar);
     }
 
     /* 分区分隔线 */
-    ctx.strokeStyle = 'rgba(138,108,196,0.35)';
+    ctx.strokeStyle = T.sep;
     ctx.beginPath();
     ctx.moveTo(padL, padT + priceH + 18);
     ctx.lineTo(padL + plotW, padT + priceH + 18);
@@ -103,8 +119,8 @@
     /* 分时价下方柔光渐变填充 */
     var firstX = -1, lastX = -1;
     var areaGrad = ctx.createLinearGradient(0, padT, 0, padT + priceH);
-    areaGrad.addColorStop(0, 'rgba(192,132,252,0.20)');
-    areaGrad.addColorStop(1, 'rgba(255,102,178,0.01)');
+    areaGrad.addColorStop(0, T.areaTop);
+    areaGrad.addColorStop(1, T.areaBot);
     ctx.beginPath();
     var started = false;
     for (i = 0; i < tr.length; i++) {
@@ -124,7 +140,7 @@
     }
 
     /* 均价线 */
-    ctx.strokeStyle = '#fbbf24';
+    ctx.strokeStyle = T.warn;
     ctx.lineWidth = 1.2;
     ctx.beginPath();
     started = false;
@@ -138,7 +154,7 @@
     ctx.stroke();
 
     /* 分时价线 */
-    ctx.strokeStyle = '#c084fc';
+    ctx.strokeStyle = T.brandViolet;
     ctx.lineWidth = 1.8;
     ctx.beginPath();
     started = false;
@@ -152,13 +168,13 @@
     ctx.stroke();
 
     /* 午间分隔线 */
-    ctx.strokeStyle = 'rgba(138,108,196,0.5)';
+    ctx.strokeStyle = T.sep;
     U.dashLine(ctx, X(135.5), padT, X(135.5), padT + priceH, 3, 3);
 
     /* 时间刻度（手机窄屏自动精简避免重叠） */
     var LBL = compact ? [15, 75, 135, 195, 255] : [0, 15, 75, 135, 165, 225, 255];
-    ctx.fillStyle = '#a99bc2';
-    ctx.font = (compact ? '9.5px' : '10.5px') + ' Consolas,sans-serif';
+    ctx.fillStyle = T.textMuted;
+    ctx.font = (compact ? '10px' : '11px') + ' Consolas,sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     for (var k = 0; k < LBL.length; k++) {
@@ -170,7 +186,7 @@
       ctx.fillText(U.fmtMin(LBL[k]), lx, padT + priceH + volH + 20);
     }
 
-    /* 大单红绿球 */
+    /* 大单红绿球（气泡内 B/S 文字使用深色高对比墨色，均通过 WCAG AA/AAA） */
     var balls = [], maxSide = 1;
     for (i = 0; i <= 255; i++) {
       var a2 = agg[i];
@@ -190,32 +206,32 @@
         ? Math.min(22, 5 + 13 * Math.pow(side2 / maxSide, 0.55))
         : Math.min(30, 6 + 18 * Math.pow(side2 / maxSide, 0.55));
       var cx = X(i), cy = Y(tr[i][2]);
-      ctx.fillStyle = net > 0 ? 'rgba(255,77,125,0.92)' : 'rgba(52,232,180,0.90)';
+      ctx.fillStyle = net > 0 ? T.bubbleUp : T.bubbleDown;
       ctx.beginPath();
       ctx.arc(cx, cy, rr, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = net > 0 ? 'rgba(255,194,224,0.7)' : 'rgba(186,255,235,0.65)';
+      ctx.strokeStyle = net > 0 ? T.bubbleUpStroke : T.bubbleDownStroke;
       ctx.lineWidth = 1.2;
       ctx.stroke();
       if (rr >= 8) {
-        ctx.fillStyle = '#fff';
-        ctx.font = 'bold 10px sans-serif';
+        ctx.fillStyle = net > 0 ? T.upInk : T.downInk;
+        ctx.font = 'bold 10.5px sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.fillText(net > 0 ? 'B' : 'S', cx, cy + 0.5);
       }
       balls.push({ i: i, x: cx, y: cy, r: rr });
     }
-    global._balls = balls;
+    plot.balls = balls;
 
     /* 十字光标 */
     if (state.hover >= 0 && state.hover < tr.length && tr[state.hover]) {
       var hx = X(state.hover), hr = tr[state.hover], hy = Y(hr[2]);
-      ctx.strokeStyle = 'rgba(255,102,178,0.65)';
+      ctx.strokeStyle = T.crosshair;
       ctx.lineWidth = 1;
       U.dashLine(ctx, hx, padT, hx, yb0, 2, 2);
       U.dashLine(ctx, padL, hy, padL + plotW, hy, 2, 2);
-      ctx.fillStyle = '#ff66b2';
+      ctx.fillStyle = T.brandRose;
       ctx.beginPath();
       ctx.arc(hx, hy, 3.5, 0, Math.PI * 2);
       ctx.fill();
@@ -223,12 +239,12 @@
       var ptxt = hr[2].toFixed(state.decimal);
       ctx.font = '10.5px Consolas,sans-serif';
       var ptw = ctx.measureText(ptxt).width + 10;
-      ctx.fillStyle = 'rgba(24,18,38,0.95)';
+      ctx.fillStyle = T.bgPopover;
       ctx.fillRect(padL - ptw - 1, hy - 9, ptw, 18);
-      ctx.strokeStyle = 'rgba(255,102,178,0.85)';
+      ctx.strokeStyle = T.brandRose;
       ctx.lineWidth = 1;
       ctx.strokeRect(padL - ptw - 1, hy - 9, ptw, 18);
-      ctx.fillStyle = '#ffb3d9';
+      ctx.fillStyle = T.brandRoseSoft;
       ctx.textAlign = 'right';
       ctx.textBaseline = 'middle';
       ctx.fillText(ptxt, padL - 5, hy);
@@ -236,39 +252,41 @@
       var ttxt = U.fmtMin(state.hover);
       ctx.font = '10.5px Consolas,sans-serif';
       var ttw = ctx.measureText(ttxt).width + 10;
-      ctx.fillStyle = 'rgba(24,18,38,0.95)';
+      ctx.fillStyle = T.bgPopover;
       ctx.fillRect(hx - ttw / 2, yb0 + 1, ttw, 18);
-      ctx.strokeStyle = 'rgba(255,102,178,0.85)';
+      ctx.strokeStyle = T.brandRose;
       ctx.lineWidth = 1;
       ctx.strokeRect(hx - ttw / 2, yb0 + 1, ttw, 18);
-      ctx.fillStyle = '#ffb3d9';
+      ctx.fillStyle = T.brandRoseSoft;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText(ttxt, hx, yb0 + 10);
     }
+
+    var summary = (state.name || state.code) + ' 分时大单主力图';
+    if (lastBar) summary += '，最新价 ' + lastBar[2].toFixed(state.decimal);
+    summary += '，共 ' + balls.length + ' 个分钟大单气泡';
+    cv.setAttribute('aria-label', summary);
   }
 
   /* AI 综合评分仪表盘 */
   function drawGauge(score) {
     var cv = U.$('gauge');
     if (!cv) return;
-    var W = 200, H = 114, dpr = global.devicePixelRatio || 1;
-    cv.width = Math.round(W * dpr);
-    cv.height = Math.round(H * dpr);
-    var ctx = cv.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+    var T = Radar.theme();
+    var W = 200, H = 114;
+    var ctx = prepareCanvas(cv, W, H);
 
     var cx = 100, cy = 96, r = 68, a0 = Math.PI, a1 = 2 * Math.PI;
     ctx.lineCap = 'round';
     ctx.lineWidth = 12;
-    ctx.strokeStyle = '#2b2042';
+    ctx.strokeStyle = T.bgTrack;
     ctx.beginPath();
     ctx.arc(cx, cy, r, a0, a1);
     ctx.stroke();
 
-    ctx.fillStyle = '#8e7db0';
-    ctx.font = '10px Consolas,sans-serif';
+    ctx.fillStyle = T.textMuted;
+    ctx.font = '10.5px Consolas,sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
     ctx.fillText('0', cx - r - 2, cy + 7);
@@ -277,11 +295,12 @@
     ctx.fillText('50', cx, cy - r - 9);
 
     if (score == null) {
-      ctx.fillStyle = '#8e7db0';
+      ctx.fillStyle = T.textMuted;
       ctx.font = '13px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('--', cx, cy - 26);
+      cv.setAttribute('aria-label', 'AI 综合量化评分仪表盘，暂无数据');
     } else {
       var frac = U.clamp(score / 100, 0, 1), col = scoreColor(score);
       ctx.strokeStyle = col;
@@ -290,7 +309,7 @@
       ctx.stroke();
 
       var ang = a0 + (a1 - a0) * frac;
-      ctx.strokeStyle = '#fff0f7';
+      ctx.strokeStyle = T.textBright;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.moveTo(cx, cy);
@@ -301,6 +320,7 @@
       ctx.beginPath();
       ctx.arc(cx, cy, 4.6, 0, Math.PI * 2);
       ctx.fill();
+      cv.setAttribute('aria-label', 'AI 综合量化评分 ' + score + ' 分（满分 100）');
     }
   }
 
@@ -308,14 +328,10 @@
   function drawFlow(cutoff) {
     var cv = U.$('flow');
     if (!cv) return;
+    var T = Radar.theme();
     var W = cv.parentNode.clientWidth || cv.clientWidth || 600;
     var H = cv.parentNode.clientHeight || cv.clientHeight || 186;
-    var dpr = global.devicePixelRatio || 1;
-    cv.width = Math.round(W * dpr);
-    cv.height = Math.round(H * dpr);
-    var ctx = cv.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, W, H);
+    var ctx = prepareCanvas(cv, W, H);
 
     var limit = cutoff < 0 ? 255 : cutoff;
     var first = 255, last = -1, i;
@@ -326,11 +342,12 @@
       }
     }
     if (last < first) {
-      ctx.fillStyle = '#8e7db0';
-      ctx.font = '11px sans-serif';
+      ctx.fillStyle = T.textMuted;
+      ctx.font = '11.5px sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
       ctx.fillText('暂无数据', W / 2, H / 2);
+      cv.setAttribute('aria-label', '累计大单净流入曲线，暂无数据');
       return;
     }
 
@@ -351,10 +368,10 @@
     function X(k) { return padL + (arr.length > 1 ? (k / (arr.length - 1)) * pw : 0); }
     function Y(v) { return padT + ph - ((v - lo) / (hi - lo)) * ph; }
 
-    ctx.strokeStyle = 'rgba(138,108,196,0.22)';
+    ctx.strokeStyle = T.grid;
     ctx.lineWidth = 1;
-    ctx.fillStyle = '#a99bc2';
-    ctx.font = '9.5px Consolas,sans-serif';
+    ctx.fillStyle = T.textMuted;
+    ctx.font = '10px Consolas,sans-serif';
     ctx.textAlign = 'right';
     ctx.textBaseline = 'middle';
     for (var s = 0; s <= 4; s++) {
@@ -368,7 +385,7 @@
 
     if (lo < 0 && hi > 0) {
       var yz = Y(0);
-      ctx.strokeStyle = 'rgba(169,155,194,0.65)';
+      ctx.strokeStyle = T.pre;
       U.dashLine(ctx, padL, yz, padL + pw, yz, 4, 3);
     }
 
@@ -404,10 +421,10 @@
       }
     }
 
-    ctx.fillStyle = 'rgba(255,77,125,0.24)'; fillSign(1);
-    ctx.fillStyle = 'rgba(52,232,180,0.22)'; fillSign(-1);
+    ctx.fillStyle = T.flowUp; fillSign(1);
+    ctx.fillStyle = T.flowDown; fillSign(-1);
 
-    ctx.strokeStyle = '#c084fc';
+    ctx.strokeStyle = T.brandViolet;
     ctx.lineWidth = 1.7;
     ctx.beginPath();
     for (i = 0; i < pts.length; i++) {
@@ -417,18 +434,19 @@
     ctx.stroke();
 
     var lastV = arr[arr.length - 1];
-    ctx.fillStyle = lastV >= 0 ? '#ff4d7d' : '#34e8b4';
+    ctx.fillStyle = lastV >= 0 ? T.up : T.down;
     ctx.font = 'bold 10.5px Consolas,sans-serif';
     ctx.textAlign = 'left';
     ctx.textBaseline = 'bottom';
+    var endTxt = (lastV >= 0 ? '+' : '') + U.fmtMoney(lastV * 1e4);
     ctx.fillText(
-      (lastV >= 0 ? '+' : '') + U.fmtMoney(lastV * 1e4),
+      endTxt,
       Math.min(pts[pts.length - 1].x + 4, W - 74),
       Math.max(Y(lastV) - 4, padT + 10)
     );
 
-    ctx.fillStyle = '#8e7db0';
-    ctx.font = '9.5px Consolas,sans-serif';
+    ctx.fillStyle = T.textMuted;
+    ctx.font = '10px Consolas,sans-serif';
     ctx.textBaseline = 'top';
     var mid = Math.round((first + last) / 2);
     var labs = [first, mid, last];
@@ -437,6 +455,8 @@
       ctx.textAlign = aligns[i];
       ctx.fillText(U.fmtMin(labs[i]), X(labs[i] - first), padT + ph + 5);
     }
+
+    cv.setAttribute('aria-label', '累计大单净流入曲线，截至 ' + U.fmtMin(last) + ' 累计净额 ' + endTxt);
   }
 
   Radar.chart = {
