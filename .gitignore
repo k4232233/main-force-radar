@@ -24,6 +24,9 @@ yarn-debug.log*
 pnpm-debug.log*
 node_modules/
 
+# Local agent skills
+.agents/
+
 # Impeccable local / runtime artifacts
 # (Keep PRODUCT.md, DESIGN.md, .impeccable/config.json, .impeccable/surfaces/,
 #  .impeccable/design.json, .impeccable/live/config.json, .impeccable/critique/ignore.md tracked)
