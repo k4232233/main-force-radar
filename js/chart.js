@@ -9,6 +9,12 @@
 
   function scoreColor(s) {
     var T = Radar.theme();
+    var levels = Radar.CONF && Radar.CONF.SCORE_LEVELS;
+    if (levels && levels.length) {
+      for (var i = 0; i < levels.length; i++) {
+        if (s >= levels[i].min) return T[levels[i].colorKey] || T.down;
+      }
+    }
     if (s >= 75) return T.up;
     if (s >= 60) return T.upSoft;
     if (s >= 40) return T.warn;

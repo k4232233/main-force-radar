@@ -260,9 +260,67 @@
     AI.renderAI(cutoff, snap);
   }
 
+  /* 根据近10日日均成交额（无日K时降级用盘中推算全天额）推荐合适的大单阈值档位 */
+  function recommendThreshold() {
+    var klines = state.klines || [], curDate = state.date || '';
+    var hist = [], i;
+    for (i = 0; i < klines.length; i++) {
+      if (klines[i] && klines[i].date !== curDate && klines[i].amt > 0) hist.push(klines[i]);
+    }
+    var avgAmt = 0, srcLabel = '';
+    if (hist.length >= 3) {
+      var n = Math.min(hist.length, 10), sum = 0;
+      for (i = hist.length - n; i < hist.length; i++) sum += hist[i].amt;
+      avgAmt = sum / n;
+      srcLabel = '近' + n + '日均额 ' + U.fmtMoney(avgAmt);
+    } else if (state.trends && state.trends.length) {
+      var trAmt = 0, trN = 0;
+      for (i = 0; i < state.trends.length; i++) {
+        if (state.trends[i]) { trAmt += state.trends[i][6] || 0; trN++; }
+      }
+      if (trN >= 15 && trAmt > 0) {
+        avgAmt = trAmt * (240 / trN);
+        srcLabel = '盘中预估全天额 ' + U.fmtMoney(avgAmt);
+      }
+    }
+    if (!(avgAmt > 0)) return null;
+    var thr;
+    if (avgAmt >= 80e8) thr = 1000e4;
+    else if (avgAmt >= 35e8) thr = 500e4;
+    else if (avgAmt >= 12e8) thr = 200e4;
+    else if (avgAmt >= 3e8) thr = 100e4;
+    else thr = 50e4;
+    return { threshold: thr, reason: srcLabel };
+  }
+
+  function updateChipRec() {
+    var box = U.$('chips');
+    if (!box) return;
+    var rec = recommendThreshold();
+    var btns = box.getElementsByTagName('button');
+    for (var i = 0; i < btns.length; i++) {
+      var b = btns[i];
+      var val = +b.getAttribute('data-v');
+      var baseTxt = b.getAttribute('data-label') || b.textContent;
+      var isOn = val === state.threshold;
+      var isRec = !!(rec && rec.threshold === val);
+      b.className = (isOn ? 'on' : '') + (isRec ? (isOn ? ' rec' : 'rec') : '');
+      if (isRec) {
+        b.innerHTML = U.escHtml(baseTxt) + '<span class="rec-tag" aria-hidden="true">荐</span>';
+        b.title = '按' + rec.reason + '推荐此大单阈值';
+        b.setAttribute('aria-label', baseTxt + '（推荐：按' + rec.reason + '）');
+      } else {
+        b.textContent = baseTxt;
+        b.title = '';
+        b.removeAttribute('aria-label');
+      }
+    }
+  }
+
   function renderAll() {
     var cutoff = state.hover >= 0 ? state.hover : -1;
     U.$('tradedate').textContent = state.date ? ('交易日 ' + state.date) : '';
+    updateChipRec();
     renderAt(cutoff);
     U.$('q').placeholder = (state.name ? state.name + ' ' : '') + state.code + '，输入代码/名称切换';
   }
@@ -352,7 +410,7 @@
       setStatus(false);
     } else if (hasTrends && !hasTicks) {
       var tip = ph === 'clear'
-        ? '东财逐笔大单在夜间/盘前清库时段（工作日 20:00–次日 09:15）及周末可能被服务端清空，当前仅展示分时走势（盘中/盘后浏览过的标的会自动缓存本地复盘；交易日 09:15 自动恢复）。'
+        ? '东财逐笔大单在夜间/盘前清库时段（工作日 20:00–次日 09:14）及周末可能被服务端清空，当前仅展示分时走势（盘中/盘后浏览过的标的会自动缓存本地复盘；交易日 09:15 自动恢复）。'
         : '当前暂未获取到逐笔大单明细，可稍后点击“刷新”重试。';
       setBanner(tip);
       setStatus(true);
@@ -377,10 +435,13 @@
       return;
     }
     state.busy = true;
+    var reqToken = state.reqToken;
     var errs = 0;
     API.loadTrends(!!manual, function (e1) {
+      if (reqToken !== state.reqToken) return;
       if (e1) errs++;
       API.loadTicks(false, function (e2) {
+        if (reqToken !== state.reqToken) return;
         if (e2) errs++;
         if (state.ticks.length > 0) {
           state.fromCache = false;
@@ -402,6 +463,8 @@
   function loadStock(secid, name, code, cb) {
     hideDetail(false);
     clearHover();
+    state.reqToken = (state.reqToken || 0) + 1;
+    var reqToken = state.reqToken;
     state.secid = secid;
     state.name = name || '';
     state.code = code || secid.replace(/^[01]\./, '');
@@ -424,7 +487,9 @@
     renderStockHeader(-1);
 
     API.loadKlines(secid, function () {
-      if (state.secid === secid && (state.trends.length || state.ticks.length)) {
+      if (reqToken !== state.reqToken || state.secid !== secid) return;
+      updateChipRec();
+      if (state.trends.length || state.ticks.length) {
         var cutoff = state.hover >= 0 ? state.hover : -1;
         AI.renderAI(cutoff, API.snapshotAt(cutoff));
       }
@@ -433,6 +498,7 @@
     state.busy = true;
     var errs = 0;
     function finishLoad() {
+      if (reqToken !== state.reqToken) return;
       if (state.ticks.length > 0) {
         state.fromCache = false;
         saveSnapCache();
@@ -449,11 +515,16 @@
       if (cb) cb();
     }
     API.loadTrends(true, function (e1) {
+      if (reqToken !== state.reqToken) return;
       if (e1) errs++;
       API.loadTicks(true, function (e2) {
+        if (reqToken !== state.reqToken) return;
         if (e2) errs++;
         if (state.seenN >= 1800) {
-          API.loadTicks(false, function () { finishLoad(); });
+          API.loadTicks(false, function () {
+            if (reqToken !== state.reqToken) return;
+            finishLoad();
+          });
         } else {
           finishLoad();
         }
@@ -575,17 +646,17 @@
     var html = '';
     for (var i = 0; i < CONF.CHIPS.length; i++) {
       var isOn = CONF.CHIPS[i][1] === state.threshold;
-      html += '<button type="button" data-v="' + CONF.CHIPS[i][1] + '" class="' + (isOn ? 'on' : '') + '" aria-pressed="' + (isOn ? 'true' : 'false') + '">' + CONF.CHIPS[i][0] + '</button>';
+      html += '<button type="button" data-v="' + CONF.CHIPS[i][1] + '" data-label="' + CONF.CHIPS[i][0] + '" class="' + (isOn ? 'on' : '') + '" aria-pressed="' + (isOn ? 'true' : 'false') + '">' + CONF.CHIPS[i][0] + '</button>';
     }
     U.$('chips').innerHTML = html;
     U.$('chips').onclick = function (e) {
       var b = e.target;
+      while (b && b !== U.$('chips') && b.tagName !== 'BUTTON') b = b.parentNode;
       if (!b || b.tagName !== 'BUTTON') return;
       state.threshold = +b.getAttribute('data-v');
       var btns = U.$('chips').getElementsByTagName('button');
       for (var k = 0; k < btns.length; k++) {
         var on = (btns[k] === b);
-        btns[k].className = on ? 'on' : '';
         btns[k].setAttribute('aria-pressed', on ? 'true' : 'false');
       }
       API.aggregate();
@@ -779,6 +850,7 @@
 
   Radar.app = {
     renderStockHeader: renderStockHeader,
+    recommendThreshold: recommendThreshold,
     renderAll: renderAll,
     loadStock: loadStock,
     start: start,

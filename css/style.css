@@ -337,6 +337,28 @@ header {
   box-shadow: var(--shadow-cta);
   font-weight: 650;
 }
+.chips button.rec {
+  border-color: var(--brand-rose-border);
+  color: var(--text-bright);
+}
+.chips button .rec-tag {
+  display: inline-block;
+  margin-left: 4px;
+  padding: 0 4px;
+  border-radius: var(--radius-pill);
+  font-size: 0.625rem;
+  font-weight: 700;
+  line-height: 1.45;
+  vertical-align: 1px;
+  color: var(--brand-rose-soft);
+  background: var(--brand-rose-tint);
+  border: 1px solid var(--brand-rose-border);
+}
+.chips button.on .rec-tag {
+  color: var(--brand-cta-text);
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.45);
+}
 .tlist {
   flex: 1 1 auto; max-height: 466px; overflow: auto;
   -webkit-overflow-scrolling: touch;

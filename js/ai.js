@@ -16,9 +16,8 @@
     return (e - 1) / (e + 1);
   }
 
-  /* 根据代码/名称识别板块涨跌幅限制（用于归一化日内涨跌与回撤） */
-  function boardLimit(code, name) {
-    if (name && /ST/i.test(name)) return 5;
+  /* 根据代码识别板块涨跌幅限制（2026-07-06 新规后主板 ST 亦为 ±10%，全市场按板块统一） */
+  function boardLimit(code) {
     if (!code) return 10;
     if (code.indexOf('688') === 0 || code.indexOf('300') === 0 || code.indexOf('301') === 0) return 20;
     var ch = code.charAt(0);
@@ -28,10 +27,16 @@
 
   function scoreLevel(s) {
     if (s == null) return { t: '暂无数据', c: '' };
-    if (s >= 76) return { t: '强烈看多', c: 'bull' };
+    var levels = Radar.CONF && Radar.CONF.SCORE_LEVELS;
+    if (levels && levels.length) {
+      for (var i = 0; i < levels.length; i++) {
+        if (s >= levels[i].min) return { t: levels[i].text, c: levels[i].cls };
+      }
+    }
+    if (s >= 75) return { t: '强烈看多', c: 'bull' };
     if (s >= 60) return { t: '偏多', c: 'bull' };
-    if (s >= 42) return { t: '中性震荡', c: 'mid' };
-    if (s >= 26) return { t: '偏空', c: 'bear' };
+    if (s >= 40) return { t: '中性震荡', c: 'mid' };
+    if (s >= 25) return { t: '偏空', c: 'bear' };
     return { t: '强烈看空', c: 'bear' };
   }
 
@@ -226,8 +231,14 @@
     var bigBuyVol = t.buyBigVol || 0;
     var bigBuyAvg = bigBuyVol > 0 ? (bb / (bigBuyVol * 100)) : 0;
 
-    /* 近30分钟窗口、时段净流入、大单持续性统计 */
-    var wStart = Math.max(first, last - 29);
+    /* 有效分时窗口、时段净流入、大单持续性统计（早盘 <=30 分钟自适应短窗与平滑阻尼） */
+    var trIdxs = [];
+    for (i = first; i <= last; i++) {
+      if (tr[i]) trIdxs.push(i);
+    }
+    var trCnt = trIdxs.length;
+    var winLen = trCnt > 30 ? 30 : (trCnt >= 10 ? Math.floor(trCnt / 2) : trCnt);
+    var wStart = trCnt > 0 ? trIdxs[Math.max(0, trCnt - winLen)] : first;
     var rbb = 0, rsb = 0, rAll = 0, allAmt = 0, wCnt = 0;
     var segE = 0, segM = 0, segT = 0;
     var posMin = 0, negMin = 0, rPosMin = 0, rNegMin = 0;
@@ -260,13 +271,34 @@
     var allFlowRatio = allTotal > 0 ? (ba - sa) / allTotal : 0;
     var pricePct = pre > 0 ? (price - pre) / pre * 100 : 0;
     var vwapDev = avg > 0 ? (price - avg) / avg * 100 : 0;
-    var volRatio = (wCnt > 0 && cnt > 0 && allAmt > 0) ? ((rAll / wCnt) / (allAmt / cnt)) : 1;
+    var rawVolRatio = (wCnt > 0 && trCnt > 0 && allAmt > 0) ? ((rAll / wCnt) / (allAmt / trCnt)) : 1;
+    var volRatio = trCnt < 10 ? 1 : (trCnt <= 30 ? (1 + (rawVolRatio - 1) * ((trCnt - 10) / 20)) : rawVolRatio);
     var vol = pre > 0 ? (dayHi - dayLo) / pre * 100 : 0;
 
     /* 日内价格分位（0=日内最低，1=日内最高）及高位回撤比 */
     var rangeSpan = dayHi - dayLo;
     var rangePos = rangeSpan > 1e-6 ? (price - dayLo) / rangeSpan : 0.5;
     var pullback = (rangeSpan > 1e-6 && pre > 0) ? (dayHi - price) / pre * 100 : 0;
+
+    /* 涨跌停封板态检测（按最小变动价位四舍五入计算精确涨跌停价，识别封板稳定性） */
+    var dec = state.decimal != null ? state.decimal : 2;
+    var mult = Math.pow(10, dec);
+    var limitState = 0, sealRatio = 0;
+    if (pre > 0) {
+      var upLimit = Math.round(pre * (1 + limitPct / 100) * mult) / mult;
+      var downLimit = Math.round(pre * (1 - limitPct / 100) * mult) / mult;
+      var eps = 0.5 / mult + 1e-6;
+      if (price >= upLimit - eps) limitState = 1;
+      else if (price <= downLimit + eps) limitState = -1;
+      if (limitState !== 0 && trCnt > 0) {
+        var sealWin = Math.min(trCnt, 10), sealHits = 0;
+        for (i = trCnt - sealWin; i < trCnt; i++) {
+          var cp = tr[trIdxs[i]][2];
+          if (limitState > 0 ? (cp >= upLimit - eps) : (cp <= downLimit + eps)) sealHits++;
+        }
+        sealRatio = sealHits / sealWin;
+      }
+    }
 
     /* 近30分钟价量配合 */
     var p0 = tr[wStart] ? tr[wStart][2] : price;
@@ -292,10 +324,15 @@
     else if (dayNet < 0) rhythm = '全天净流出为主';
     else rhythm = '多空基本均衡';
 
+    var tickCoverage = (allAmt > 0) ? U.clamp(allTotal / allAmt, 0, 1) : 1;
+    var tickTruncated = (state.seenN >= 3600 && allAmt > 0 && tickCoverage < 0.85);
+    var trueTotal = Math.max(allAmt, allTotal);
+
     /* 五维量化评分模型（严格归一至 50 ± 50 = [0, 100]） */
-    var priorAmt = Math.max(state.threshold * 3, allTotal * 0.06);
+    var priorAmt = Math.max(state.threshold * 3, trueTotal * 0.06);
     var shrunkNetRatio = bigTotal > 0 ? dayNet / (bigTotal + priorAmt) : 0;
     var impactRatio = allTotal > 0 ? tanh((dayNet / allTotal) / 0.14) : 0;
+    if (tickTruncated) impactRatio = impactRatio * (0.5 + 0.5 * tickCoverage);
     var fMain = (shrunkNetRatio * 0.65 + impactRatio * 0.35) * 18;
 
     var fOrder = tanh(allFlowRatio / 0.28) * 8;
@@ -311,14 +348,35 @@
     var trendSig = tanh(pricePct / (limitPct * 0.45));
     var vwapSig = tanh(vwapDev / (limitPct * 0.15));
     var posSig = (rangePos * 2 - 1) * U.clamp(vol / 1.2, 0.2, 1);
+    if (limitState > 0) {
+      posSig = Math.max(posSig, 0.85 * sealRatio);
+      if (vwapDev >= -0.05) vwapSig = Math.max(vwapSig, 0.65 * sealRatio);
+    } else if (limitState < 0) {
+      posSig = Math.min(posSig, -0.85 * sealRatio);
+      if (vwapDev <= 0.05) vwapSig = Math.min(vwapSig, -0.65 * sealRatio);
+    }
     var fPrice = (trendSig * 0.45 + vwapSig * 0.30 + posSig * 0.25) * 9;
+
+    /* 涨跌停封板反失真：封死涨停时卖单多为封单被动承接，按封板稳定性抑制反向失真；跌停镜像处理 */
+    var limitAdjusted = false;
+    if (limitState > 0 && sealRatio > 0) {
+      var attUp = 1 - 0.75 * sealRatio;
+      if (fMain < 6.0 * sealRatio) { fMain = fMain * attUp + 6.0 * sealRatio; limitAdjusted = true; }
+      if (fOrder < 2.5 * sealRatio) { fOrder = fOrder * attUp + 2.5 * sealRatio; limitAdjusted = true; }
+      if (fMom < 3.0 * sealRatio) { fMom = fMom * attUp + 3.0 * sealRatio; limitAdjusted = true; }
+    } else if (limitState < 0 && sealRatio > 0) {
+      var attDn = 1 - 0.75 * sealRatio;
+      if (fMain > -6.0 * sealRatio) { fMain = fMain * attDn - 6.0 * sealRatio; limitAdjusted = true; }
+      if (fOrder > -2.5 * sealRatio) { fOrder = fOrder * attDn - 2.5 * sealRatio; limitAdjusted = true; }
+      if (fMom > -3.0 * sealRatio) { fMom = fMom * attDn - 3.0 * sealRatio; limitAdjusted = true; }
+    }
 
     var fAdj = 0;
     var volAmp = U.clamp(volRatio, 0.6, 1.8);
     if (pvFit === '共振向上') fAdj += 2.6 * U.clamp((volAmp - 0.5), 0.5, 1.3);
     else if (pvFit === '共振向下') fAdj -= 2.6 * U.clamp((volAmp - 0.5), 0.5, 1.3);
-    else if (pvFit.indexOf('背离') >= 0) fAdj -= 2.8;
-    else if (pvFit.indexOf('吸筹') >= 0) fAdj += 1.8;
+    else if (pvFit.indexOf('背离') >= 0 && limitState <= 0) fAdj -= 2.8;
+    else if (pvFit.indexOf('吸筹') >= 0 && limitState >= 0) fAdj += 1.8;
 
     if (vol >= limitPct * 0.25 && rangePos < 0.38 && pullback >= limitPct * 0.15 && recentNet <= 0) {
       fAdj -= 2.2;
@@ -326,6 +384,8 @@
     if (vol >= limitPct * 0.25 && rangePos > 0.72 && recentNet > 0) {
       fAdj += 1.6;
     }
+    if (limitState > 0) fAdj += 1.5 + 2.5 * sealRatio;
+    else if (limitState < 0) fAdj -= 1.5 + 2.5 * sealRatio;
     fAdj = U.clamp(fAdj, -5, 5);
 
     var rawScore = 50 + fMain + fOrder + fMom + fPrice + fAdj;
@@ -333,6 +393,7 @@
     var lv = scoreLevel(score);
 
     var confScore = U.clamp(bigCnt / 12, 0, 1) * 0.5 + U.clamp(part / 0.22, 0, 1) * 0.3 + U.clamp(cnt / 45, 0, 1) * 0.2;
+    if (tickTruncated) confScore = confScore * (0.4 + 0.6 * tickCoverage);
     var confText = confScore >= 0.68 ? '高（大单样本充足）' : (confScore >= 0.35 ? '中（样本适中）' : '低（大单偏少，侧重全量与量价）');
 
     var factors = [
@@ -345,6 +406,8 @@
 
     var signals = [];
     function addSig(txt, c) { signals.push({ t: txt, c: c }); }
+    if (limitState > 0) addSig(sealRatio >= 0.7 ? '封死涨停' : '触及涨停', 'bull');
+    else if (limitState < 0) addSig(sealRatio >= 0.7 ? '封死跌停' : '触及跌停', 'bear');
     if (bigTotal <= 0) {
       addSig('当前阈值下暂无大单', 'mid');
     } else {
@@ -353,18 +416,26 @@
       if (part > 0.25) addSig('大单主导盘面', 'bull');
       else if (part > 0.1) addSig('大单较活跃', 'mid');
     }
+    var costDev = 0, hasCostDev = false;
+    if (bigBuyAvg > 0 && bCnt >= 2 && bigBuyAvg >= price * 0.85 && bigBuyAvg <= price * 1.15) {
+      costDev = (price - bigBuyAvg) / bigBuyAvg * 100;
+      hasCostDev = true;
+      if (costDev >= 1.2) addSig('站稳主力成本 +' + costDev.toFixed(1) + '%', 'bull');
+      else if (costDev <= -1.2) addSig('跌破主力成本 ' + costDev.toFixed(1) + '%', 'bear');
+    }
     if (activeMin >= 5 && persist > 0.35) addSig('买盘持续性高', 'bull');
     else if (activeMin >= 5 && persist < -0.35) addSig('卖压持续性强', 'bear');
     if (volRatio > 1.25) addSig('尾段放量', 'warn');
-    else if (volRatio < 0.75) addSig('尾段缩量', 'mid');
+    else if (trCnt >= 20 && volRatio < 0.75) addSig('尾段缩量', 'mid');
     if (pvFit === '共振向上') addSig('量价共振向上', 'bull');
     else if (pvFit === '共振向下') addSig('量价共振向下', 'bear');
-    else if (pvFit.indexOf('背离') >= 0) addSig('警惕价升背离', 'warn');
-    else if (pvFit.indexOf('吸筹') >= 0) addSig('低位承接吸筹', 'warn');
+    else if (pvFit.indexOf('背离') >= 0 && limitState <= 0) addSig('警惕价升背离', 'warn');
+    else if (pvFit.indexOf('吸筹') >= 0 && limitState >= 0) addSig('低位承接吸筹', 'warn');
     if (vol >= limitPct * 0.25 && rangePos < 0.38 && pullback >= limitPct * 0.15) addSig('冲高回落', 'warn');
     else if (vol >= limitPct * 0.25 && rangePos > 0.8 && pricePct > 0) addSig('强势逼近高点', 'bull');
     if (rhythm.indexOf('流入') >= 0) addSig(rhythm, 'bull');
     else if (rhythm.indexOf('流出') >= 0) addSig(rhythm, 'bear');
+    if (tickTruncated) addSig('活跃股逐笔部分截断', 'warn');
 
     var metrics = [];
     metrics.push({
@@ -386,11 +457,12 @@
       c: rangePos >= 0.7 ? 'up' : (rangePos <= 0.3 ? 'down' : '')
     });
     var vq = (volRatio - 1) * 100;
+    var winDesc = trCnt <= 30 ? ('近' + wCnt + '分钟') : '近30分钟';
     metrics.push({
       k: '尾段量能',
-      v: Math.abs(vq) < 0.5 ? '持平' : (vq > 0 ? '+' : '') + vq.toFixed(0) + '%',
-      s: '近30分钟均量 / 全天均量',
-      c: volRatio > 1.1 ? 'up' : (volRatio < 0.9 ? 'down' : '')
+      v: trCnt < 10 ? '累积中' : (Math.abs(vq) < 0.5 ? '持平' : (vq > 0 ? '+' : '') + vq.toFixed(0) + '%'),
+      s: trCnt < 10 ? '早盘样本累积中' : (winDesc + '均量 / 全天均量'),
+      c: trCnt < 10 ? '' : (volRatio > 1.1 ? 'up' : (trCnt >= 20 && volRatio < 0.9 ? 'down' : ''))
     });
     metrics.push({
       k: '价量配合',
@@ -410,13 +482,20 @@
       ' / 午盘 ' + (segM > 0 ? '+' : '') + U.fmtMoney(segM) +
       ' / 尾盘 ' + (segT > 0 ? '+' : '') + U.fmtMoney(segT);
 
+    var sealTxt = limitAdjusted
+      ? (limitState > 0 ? '当前处于涨停封板态，盘口主动卖单多为封单被动承接，模型已启用封板反失真修正。' : '当前处于跌停封板态，盘口买单多为封单被动成交，模型已启用跌停反失真修正。')
+      : '';
+
     if (bigTotal <= 0) {
-      texts.push('<b>资金面：</b>当前阈值（' + U.fmtMoney(state.threshold) + '）下暂无单笔大单，模型已自动降低主力权重，结合全量主动买盘（净比 ' + (allFlowRatio >= 0 ? '+' : '') + (allFlowRatio * 100).toFixed(1) + '%）与量价分位给出综合评分 ' + score + '（' + lv.t + '）。可调低大单阈值获取更细粒度主力信号。');
+      texts.push('<b>资金面：</b>当前阈值（' + U.fmtMoney(state.threshold) + '）下暂无单笔大单，模型已自动降低主力权重，结合全量主动买盘（净比 ' + (allFlowRatio >= 0 ? '+' : '') + (allFlowRatio * 100).toFixed(1) + '%）与量价分位给出综合评分 ' + score + '（' + lv.t + '）。' + (sealTxt || '可调低大单阈值获取更细粒度主力信号。'));
       texts.push('<b>盘面提示：</b>日内价格处于全天振幅的 ' + (rangePos * 100).toFixed(0) + '% 分位，均价偏离 ' + (vwapDev >= 0 ? '+' : '') + vwapDev.toFixed(2) + '%，建议持续关注放量方向。');
     } else {
-      texts.push('<b>资金面：</b>大单买入 ' + U.fmtMoney(bb) + '（' + bCnt + ' 笔）、卖出 ' + U.fmtMoney(sb) + '（' + sCnt + ' 笔），主力净' + (dayNet >= 0 ? '流入 ' : '流出 ') + U.fmtMoney(Math.abs(dayNet)) + '（原始净比 ' + (netRatio >= 0 ? '+' : '') + (netRatio * 100).toFixed(1) + '%，收缩后有效强度 ' + (shrunkNetRatio >= 0 ? '+' : '') + (shrunkNetRatio * 100).toFixed(1) + '%）；大单占全天成交 ' + U.pct(part) + '，主力参与度' + (part > 0.25 ? '较高，盘面由大单主导' : (part > 0.1 ? '中等' : '偏低，以中小单博弈为主')) + '。');
+      var costTxt = hasCostDev
+        ? ('；主力大单买均价 ' + bigBuyAvg.toFixed(dec) + '（现价偏离 ' + (costDev >= 0 ? '+' : '') + costDev.toFixed(2) + '%）')
+        : '';
+      texts.push('<b>资金面：</b>大单买入 ' + U.fmtMoney(bb) + '（' + bCnt + ' 笔）、卖出 ' + U.fmtMoney(sb) + '（' + sCnt + ' 笔），主力净' + (dayNet >= 0 ? '流入 ' : '流出 ') + U.fmtMoney(Math.abs(dayNet)) + '（原始净比 ' + (netRatio >= 0 ? '+' : '') + (netRatio * 100).toFixed(1) + '%，收缩后有效强度 ' + (shrunkNetRatio >= 0 ? '+' : '') + (shrunkNetRatio * 100).toFixed(1) + '%）；大单占全天成交 ' + U.pct(part) + '，主力参与度' + (part > 0.25 ? '较高，盘面由大单主导' : (part > 0.1 ? '中等' : '偏低，以中小单博弈为主')) + costTxt + '。' + sealTxt);
       texts.push('<b>盘面节奏：</b>' + rhythm + '，大单活跃分钟中净流入 ' + posMin + ' 分钟 / 净流出 ' + negMin + ' 分钟。各时段净额：' + segS + '。');
-      texts.push('<b>价量与分位：</b>近30分钟量能为全天均量的 ' + volRatio.toFixed(2) + ' 倍，判定为「' + pvFit + '」' + (pvFit.indexOf('背离') >= 0 ? '（已触发背离风险扣分）' : (pvFit.indexOf('吸筹') >= 0 ? '（存在低位承接迹象）' : '')) + '；当前价格位于日内 ' + (rangePos * 100).toFixed(0) + '% 分位，距日内高点回撤 ' + pullback.toFixed(2) + '%。');
+      texts.push('<b>价量与分位：</b>' + winDesc + '量能为全天均量的 ' + volRatio.toFixed(2) + ' 倍，判定为「' + pvFit + '」' + (pvFit.indexOf('背离') >= 0 ? '（已触发背离风险扣分）' : (pvFit.indexOf('吸筹') >= 0 ? '（存在低位承接迹象）' : '')) + '；当前价格位于日内 ' + (rangePos * 100).toFixed(0) + '% 分位，距日内高点回撤 ' + pullback.toFixed(2) + '%。');
       texts.push('<b>量化提示：</b>上方阻力参考日内高点 ' + dayHi.toFixed(state.decimal) + '，中轴看均价 ' + avg.toFixed(state.decimal) + '，下方支撑看日内低点 ' + dayLo.toFixed(state.decimal) + '（振幅 ' + vol.toFixed(2) + '%，板块涨跌幅基数 ±' + limitPct + '%）。综合评分 ' + score + '（' + lv.t + '），置信度「' + confText.split('（')[0] + '」，仅供参考不构成投资建议。');
     }
 
@@ -428,6 +507,10 @@
 
     ai.score = score;
     ai.conf = confText;
+    ai.tickCoverage = tickCoverage;
+    ai.tickTruncated = tickTruncated;
+    ai.limitState = limitState;
+    ai.sealRatio = sealRatio;
     ai.signals = signals;
     ai.metrics = metrics;
     ai.factors = factors;
@@ -516,7 +599,7 @@
     scoreEl.textContent = ai.score;
     levelEl.textContent = lv.t + (state.hover >= 0 ? ('（截至 ' + U.fmtMin(state.hover) + '）') : '');
     levelEl.style.color = Chart.scoreColor(ai.score);
-    if (confEl) confEl.textContent = '置信度：' + ai.conf.split('（')[0];
+    if (confEl) confEl.textContent = '置信度：' + ai.conf.split('（')[0] + (ai.tickTruncated ? (' · 覆盖' + (ai.tickCoverage * 100).toFixed(0) + '%') : '');
 
     var i, sig = '';
     for (i = 0; i < ai.signals.length; i++) {

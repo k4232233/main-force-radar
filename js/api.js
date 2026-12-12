@@ -60,10 +60,17 @@
       done(null);
       return;
     }
+    var reqSecid = state.secid, reqToken = state.reqToken;
     jsonp(
       '/api/qt/stock/trends2/get',
-      'secid=' + state.secid + '&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13&fields2=f51,f52,f53,f54,f55,f56,f57,f58&ndays=1&iscr=0&ut=' + CONF.UT,
+      'secid=' + reqSecid + '&fields1=f1,f2,f3,f4,f5,f6,f7,f8,f9,f10,f11,f12,f13&fields2=f51,f52,f53,f54,f55,f56,f57,f58&ndays=1&iscr=0&ut=' + CONF.UT,
       function (err, j) {
+        if (state.secid !== reqSecid || state.reqToken !== reqToken) {
+          var staleErr = new Error('stale');
+          staleErr.stale = true;
+          done(staleErr);
+          return;
+        }
         if (err) { done(err); return; }
         var d = (j && j.data) || {}, arr = [], i;
         if (d.name) state.name = d.name;
@@ -91,10 +98,17 @@
   /* 逐笔成交明细加载 */
   function loadTicks(first, done) {
     var pos = first ? 0 : -2000;
+    var reqSecid = state.secid, reqToken = state.reqToken;
     jsonp(
       '/api/qt/stock/details/get',
-      'secid=' + state.secid + '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&pos=' + pos + '&lmt=2000&ut=' + CONF.UT,
+      'secid=' + reqSecid + '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57,f58,f59,f60,f61&pos=' + pos + '&lmt=2000&ut=' + CONF.UT,
       function (err, j) {
+        if (state.secid !== reqSecid || state.reqToken !== reqToken) {
+          var staleErr = new Error('stale');
+          staleErr.stale = true;
+          done(staleErr);
+          return;
+        }
         if (err) { done(err); return; }
         if (j && j.data) {
           if (j.data.name) state.name = j.data.name;
@@ -185,9 +199,11 @@
       for (i = 0; i < raw.length; i++) {
         var p = ('' + raw[i]).split(',');
         if (p.length < 5) continue;
-        var o = +p[1], c = +p[2], h = +p[3], l = +p[4];
+        var o = +p[1], c = +p[2], h = +p[3], l = +p[4], v = +(p[5] || 0);
         if (!(c > 0)) continue;
-        out.push({ date: p[0], open: o, close: c, hi: h, lo: l, vol: +(p[5] || 0) });
+        var a = +(p[6] || 0);
+        if (!(a > 0) && v > 0) a = v * 100 * c;
+        out.push({ date: p[0], open: o, close: c, hi: h, lo: l, vol: v, amt: a });
       }
       if (out.length) {
         klineCache[secid] = out;
@@ -198,7 +214,7 @@
     var s = document.createElement('script');
     s.id = '_' + cbn;
     s.src = CONF.KLINE_HOST + '/api/qt/stock/kline/get?secid=' + secid +
-      '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56&klt=101&fqt=1&lmt=30&end=20500101&ut=' + CONF.UT + '&cb=' + cbn;
+      '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&klt=101&fqt=1&lmt=30&end=20500101&ut=' + CONF.UT + '&cb=' + cbn;
     s.onerror = fail;
     wt = setTimeout(fail, 5000);
     document.head.appendChild(s);
@@ -365,7 +381,8 @@
     if (/^[0-9]{6}$/.test(c)) {
       if (!market) {
         var ch = c.charAt(0);
-        if (ch === '6' || ch === '9' || ch === '5') market = '1.';
+        if (c.indexOf('92') === 0) market = '0.';
+        else if (ch === '6' || ch === '9' || ch === '5') market = '1.';
         else if (ch === '0' || ch === '2' || ch === '3') market = '0.';
       }
       if (market) {

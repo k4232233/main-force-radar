@@ -14,6 +14,13 @@
     SEARCH_URL: 'https://searchapi.eastmoney.com/api/suggest/get',
     SEARCH_TOKEN: 'D43BF722C8E33BDC906FB84D85E326E8',
     DEF_SECID: '1.600519',
+    SCORE_LEVELS: [
+      { min: 75, text: '强烈看多', cls: 'bull', colorKey: 'up' },
+      { min: 60, text: '偏多', cls: 'bull', colorKey: 'upSoft' },
+      { min: 40, text: '中性震荡', cls: 'mid', colorKey: 'warn' },
+      { min: 25, text: '偏空', cls: 'bear', colorKey: 'downSoft' },
+      { min: -Infinity, text: '强烈看空', cls: 'bear', colorKey: 'down' }
+    ],
     CHIPS: [
       ['50万', 50e4],
       ['100万', 100e4],
@@ -46,7 +53,8 @@
     busy: false,
     loaded: false,
     fromCache: false,
-    hover: -1
+    hover: -1,
+    reqToken: 0
   };
 
   Radar.plot = {
@@ -131,7 +139,14 @@
 
   function minuteIdx(t) {
     var h = +t.slice(0, 2), m = +t.slice(3, 5);
-    var idx = h < 13 ? ((h - 9) * 60 + (m - 15)) : (135 + (h - 13) * 60 + m);
+    var idx;
+    if (h < 13) {
+      idx = (h - 9) * 60 + (m - 15);
+      if (idx > 135) idx = 135;
+    } else {
+      idx = 135 + (h - 13) * 60 + m;
+      if (idx < 136) idx = 136;
+    }
     if (idx < 0) idx = 0;
     if (idx > 255) idx = 255;
     return idx;
