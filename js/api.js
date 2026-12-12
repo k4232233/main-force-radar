@@ -46,6 +46,7 @@
       global[cbn] = function (d) { ok(d); };
       var s = document.createElement('script');
       s.id = '_' + cbn;
+      s.referrerPolicy = 'no-referrer';
       s.src = h + path + '?' + params + '&cb=' + cbn;
       s.onerror = fail;
       wt = setTimeout(fail, timeoutMs || 6500);
@@ -213,6 +214,7 @@
     };
     var s = document.createElement('script');
     s.id = '_' + cbn;
+    s.referrerPolicy = 'no-referrer';
     s.src = CONF.KLINE_HOST + '/api/qt/stock/kline/get?secid=' + secid +
       '&fields1=f1,f2,f3,f4,f5,f6&fields2=f51,f52,f53,f54,f55,f56,f57&klt=101&fqt=1&lmt=30&end=20500101&ut=' + CONF.UT + '&cb=' + cbn;
     s.onerror = fail;
@@ -232,6 +234,7 @@
     global[cbn] = function (d) { if (done) return; done = true; cleanup(); cb(d); };
     var s = document.createElement('script');
     s.id = '_' + cbn;
+    s.referrerPolicy = 'no-referrer';
     s.src = CONF.SEARCH_URL + '?input=' + encodeURIComponent(q) + '&type=14&token=' + CONF.SEARCH_TOKEN + '&count=8&cb=' + cbn;
     s.onerror = function () { if (done) return; done = true; cleanup(); cb(null); };
     wt = setTimeout(function () { if (done) return; done = true; cleanup(); cb(null); }, 5000);

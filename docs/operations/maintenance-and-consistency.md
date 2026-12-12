@@ -12,7 +12,7 @@
 - **静态 HTTP 托管**：可使用任意静态服务器（如 `python -m http.server 8080`、Nginx、GitHub Pages、Cloudflare Pages 等）直接托管仓库根目录，并将 404 错误页指向 [`404.html`](../../404.html)。
 - **关键运行前提**：
   - 浏览器需可访问 `https://push2delay.eastmoney.com`、`https://push2.eastmoney.com`、`https://push2his.eastmoney.com`、`https://searchapi.eastmoney.com`。
-  - [`index.html`](../../index.html#L5) 包含 `<meta name="referrer" content="no-referrer">`，避免托管域名通过 Referer 触发上游接口拦截。
+  - [`index.html`](../../index.html#L5) 包含 `<meta name="referrer" content="no-referrer">`，[`js/api.js`](../../js/api.js#L49) 对全部动态 JSONP `<script>` 显式设置 `referrerPolicy = 'no-referrer'`，根目录 [`_headers`](../../_headers) 为 Cloudflare Pages 下发 `Referrer-Policy: no-referrer` 与 `Cache-Control` 协商缓存策略，避免托管域名防盗链拦截及发版后命中旧缓存。
   - 脚本严格遵循 ES5 语法（`var`、`function`、`indexOf`、无箭头函数/模板字符串/Fetch），并提供了 `dashLine()` 的 `setLineDash` 回退与 `requestAnimationFrame` 的 `setTimeout` 回退（[`js/config.js`](../../js/config.js#L163-L187)、[`js/app.js`](../../js/app.js#L21-L22)）。
 
 ---
